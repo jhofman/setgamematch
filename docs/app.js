@@ -242,6 +242,12 @@
     return (p) => [ox + p[0] * k, oy + p[1] * k];
   }
 
+  function showCaption(n, text) {
+    const c = $("caption");
+    c.hidden = !text;
+    if (text) c.innerHTML = `<span class="n">${n}</span>${text}`;
+  }
+
   function popCard(card) {
     const map = photoToStage();
     const q = card.quad.map(map);
@@ -490,21 +496,27 @@
     const unit = Math.max(photo.width, photo.height) / 1000;
     const stagger = Math.min(70, 500 / n);      // delay between cards within a step
 
-    const STEPS = [
-      { key: "grey", ms: 700, n: 1, text: "Cards are bright in every colour channel" },
-      { key: "bw", ms: 1000, n: 2, text: "Keep only what's brighter than the cut-off" },
-      { key: "outline", ms: 900, n: 3, text: "Find each card's four corners" },
-      { key: "number", ms: 1000, n: 4, text: "Number: which slots the symbols sit in" },
-      { key: "color", ms: 1100, n: 5, text: "Colour: where the ink's hue falls" },
-      { key: "shading", ms: 1100, n: 6, text: "Shading: how much ink is inside (dashed)" },
-      { key: "shape", ms: 1100, n: 7, text: "Shape: how it fills its box and outline" },
-      { key: "read", ms: 800 + stagger * n, n: 8, text: "Put it together" },
-      { key: "fade", ms: 350, n: 0, text: "" },
+    // The quick version (after every photo) is just finding the cards; the
+    // step-through adds a step per attribute, with the rule behind each.
+    const ALL_STEPS = [
+      { key: "grey", ms: 700, quick: 500, text: "Cards are bright in every colour channel" },
+      { key: "bw", ms: 1000, quick: 600, text: "Keep only what's brighter than the cut-off" },
+      { key: "outline", ms: 900, quick: 800, text: "Find each card's four corners" },
+      { key: "number", ms: 1000, text: "Number: which slots the symbols sit in" },
+      { key: "color", ms: 1100, text: "Colour: where the ink's hue falls" },
+      { key: "shading", ms: 1100, text: "Shading: how much ink is inside (dashed)" },
+      { key: "shape", ms: 1100, text: "Shape: how it fills its box and outline" },
+      { key: "read", ms: 800 + stagger * n, quick: 700 + stagger * n, text: "Put it together" },
+      { key: "fade", ms: 350, quick: 300, text: "" },
     ];
+    const STEPS = ALL_STEPS.filter((st) => stepping || st.quick)
+      .map((st) => Object.assign({}, st, { ms: stepping ? st.ms : st.quick }));
+    STEPS.forEach((st, i) => { st.n = st.text ? i + 1 : 0; });
+    if (!stepping) STEPS.find((st) => st.key === "read").text = "Read each card";
     let t0 = 0;
     for (const st of STEPS) { st.start = t0; t0 += st.ms; }
     const end = t0;
-    const at = (key) => STEPS.find((st) => st.key === key).start;
+    const at = (key) => { const st = STEPS.find((x) => x.key === key); return st ? st.start : Infinity; };
     const traceEach = Math.min(300, 1800 / n), traceGap = (750 - traceEach) / Math.max(1, n - 1);
     const info = { cards, stagger, hist: layers.hist, threshold: layers.threshold };
 
@@ -512,8 +524,8 @@
     const badges = [];
     $("overlay").innerHTML = "";
     $("replay").hidden = true;
-    $("rule").hidden = false;
-    $("rule").title = stepping ? "" : "Tap to skip";
+    // the step-through explains itself in the panel; the quick version just captions the photo
+    $("rule").hidden = !stepping;
     $("rule-nav").hidden = !stepping;
     const shownSteps = STEPS.filter((st) => st.n);     // the numbered steps (not the fade)
 
@@ -561,7 +573,10 @@
         current = step;
         shown = 0;
         rebuildOverlay(step);
-        if (step.key !== "fade") drawRule(step, info);    // keep the last caption while fading
+        if (step.key !== "fade") {    // keep the last caption while fading
+          if (stepping) drawRule(step, info);
+          else showCaption(step.n, step.text);
+        }
         if (stepping) {
           const k = shownSteps.indexOf(step);
           $("rule-count").textContent = `${k + 1} of ${shownSteps.length}`;
@@ -646,6 +661,7 @@
     $("overlay").innerHTML = "";
     $("rule").hidden = true;
     $("rule-nav").hidden = true;
+    showCaption(0, "");
     ctx.globalAlpha = 1;
     $("replay").hidden = !state.cards.length;
     draw();
@@ -751,14 +767,9 @@
       state.selected = 0;     // once shown, the first set is highlighted
       render();
       $("replay").hidden = !cards.length;
-      // play the animation by itself only the first time on this device;
-      // after that it's one tap away ("How it found them")
-      let seen = false;
-      try { seen = localStorage.getItem("seen-animation") === "1"; } catch (e) { /* private mode */ }
-      if (cards.length && !seen && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        try { localStorage.setItem("seen-animation", "1"); } catch (e) { /* private mode */ }
-        animateDetection("quick");
-      }
+      // a quick replay of finding the cards after every photo; the full
+      // step-through is one tap away ("How it found them")
+      if (cards.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) animateDetection("quick");
     } catch (err) {
       $("summary").innerHTML = "Could not read that photo<small>" + String(err.message || err) + "</small>";
     } finally {

@@ -441,3 +441,12 @@ pre.code {
   background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
   font-family: var(--mono); font-size: 0.8125rem; line-height: 1.5;
 }
+
+/* captions on the photo during the quick version */
+#caption {
+  position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px);
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(13, 17, 23, 0.78); color: #fff;
+  font-size: 0.8125rem; font-weight: 600; pointer-events: none;
+}
+#caption .n { color: #8cc4ff; margin-right: 6px; }
