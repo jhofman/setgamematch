@@ -339,3 +339,114 @@ blockquote {
   color: var(--accent); font-size: 0.8125rem; font-weight: 500;
 }
 .hide-link:hover { text-decoration: underline; }
+
+/* ---------------------------------------------- detection animation */
+#overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pop {
+  position: absolute; left: 0; top: 0;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  transition: opacity 0.35s ease;
+}
+.pop svg.card { width: 100%; height: 100%; }
+@keyframes pop-in {
+  0%   { scale: 0.2; opacity: 0; }
+  60%  { scale: 1.12; opacity: 1; }
+  100% { scale: 1; opacity: 1; }
+}
+.pop { animation: pop-in 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.replay {
+  position: absolute; right: 8px; top: 8px;
+  min-height: 30px; padding: 0 10px; gap: 6px;
+  font-size: 0.75rem; font-weight: 600;
+  background: rgba(13, 17, 23, 0.6); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.replay:hover { border-color: rgba(255, 255, 255, 0.7); }
+.replay svg { width: 13px; height: 13px; fill: currentColor; }
+
+.badge {
+  position: absolute; translate: -50% calc(-100% - 3px);
+  display: flex; align-items: center; gap: 3px;
+  height: 24px; padding: 0 5px;
+  border-radius: 999px; background: #fff; color: #1f2328;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.35s ease;
+}
+.badge .piece { display: flex; align-items: center; justify-content: center; min-width: 14px; animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.badge b { font-size: 14px; line-height: 1; }
+.badge svg { width: 14px; height: 14px; display: block; }
+.badge svg.tall { width: 9px; height: 16px; }
+.swatch-dot { width: 13px; height: 13px; border-radius: 50%; display: block; }
+
+/* the rule panel under the photo, during the animation */
+.rule {
+  margin-top: 8px; padding: 8px 12px 6px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2);
+  cursor: pointer;
+}
+.rule-caption { font-size: 0.875rem; font-weight: 600; min-height: 1.4em; }
+.rule-caption .n {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; margin-right: 6px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); font-size: 0.6875rem; font-weight: 700;
+}
+.rule-chart { display: block; margin-top: 4px; overflow: visible; }
+.rule-label { font-size: 10px; fill: var(--text-2); font-family: var(--font); }
+.rule-label.strong { fill: var(--text); font-weight: 600; }
+.rule-cut { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.rule-hist { fill: var(--text-3); opacity: 0.6; }
+.rule-zone { fill: var(--bg-3); }
+.rule-zone.alt { fill: var(--border); }
+.rule-card { fill: #fff; stroke: var(--border-hover); }
+.rule-sym { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.rule-dot { stroke: var(--bg-2); stroke-width: 1.5; animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.rule-fade { animation: fade-in 0.4s ease both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.badge .piece.instant { animation: none; }
+.rule-nav { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rule-nav .small { min-height: 34px; }
+.rule-count { flex: 1; text-align: center; font-size: 0.8125rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rule-nav .icon-btn { flex: 0 0 34px; }
+.rule-nav button:disabled { opacity: 0.4; cursor: default; }
+
+/* "How does it find the sets?" */
+table.values td, table.values th { text-align: center; }
+table.codes.values thead th:first-child { width: 16%; }
+.sums { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.sums span {
+  font-family: var(--mono); font-size: 0.8125rem; padding: 4px 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-2); background: var(--bg-2);
+}
+.sums span.ok { color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sums span.ok::after { content: " ✓"; color: var(--accent); }
+var { font-family: var(--font); font-style: italic; }
+.deal { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.deal-cards { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 6px; }
+.deal-card { border-radius: 8px; }
+.deal-card.third { box-shadow: 0 0 0 2px var(--accent); border-radius: 9px; }
+.deal .op { color: var(--text-2); font-weight: 600; }
+table.deal-table { font-size: 0.8125rem; margin-top: 8px; table-layout: auto; }
+table.deal-table thead th:first-child { width: auto; }
+table.deal-table th, table.deal-table td { padding: 5px 4px; text-align: center; border-bottom: 0; }
+table.deal-table thead th { border-bottom: 1px solid var(--border); }
+table.deal-table tbody th { text-align: left; font-weight: 600; }
+table.deal-table small { color: var(--text-3); font-variant-numeric: tabular-nums; }
+table.deal-table td.third { color: var(--accent); font-weight: 600; }
+table.deal-table .sum { font-family: var(--mono); color: var(--text-2); white-space: nowrap; }
+table.deal-table tr.why td { text-align: left; padding: 0 4px 6px; color: var(--text-3); font-size: 0.75rem; border-bottom: 1px solid var(--border); }
+#deal-again { margin-top: 8px; }
+pre.code {
+  margin: 8px 0 12px; padding: 10px 12px; overflow-x: auto;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 0.8125rem; line-height: 1.5;
+}
+
+/* captions on the photo during the quick version */
+#caption {
+  position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px);
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(13, 17, 23, 0.78); color: #fff;
+  font-size: 0.8125rem; font-weight: 600; pointer-events: none;
+}
+#caption .n { color: #8cc4ff; margin-right: 6px; }

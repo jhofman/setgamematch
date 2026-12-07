@@ -20,6 +20,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="doc">
+  <!-- stripe patterns for the card drawings -->
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <pattern id="stripe-red" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#e5352b"/></pattern>
+      <pattern id="stripe-green" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#1a9e4b"/></pattern>
+      <pattern id="stripe-purple" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#6a3fa0"/></pattern>
+    </defs>
+  </svg>
   <header class="topbar">
     <a class="brand" href="./"><span class="brand-dot"></span>Set Finder</a>
     <span class="spacer"></span>
@@ -120,7 +128,28 @@
     <!-- ============================================================= sets -->
     <section id="finding-sets" class="q">
       <h2>How does it find the sets?</h2>
-      <p>Each attribute gets a code of 0, 1 or 2. Three values are all the same or all different exactly when their codes add up to a multiple of 3 (0+0+0, 1+1+1, 2+2+2 or 0+1+2), so three cards are a set when that holds for all four attributes. With 12 cards there are only 220 groups of three, so it simply checks them all.</p>
+      <p>A set is three cards where, for each of the four attributes, the three values are either all the same or all different. Once the cards are read, finding sets is a small piece of arithmetic.</p>
+
+      <h3><span class="step">1</span>Turn each value into 0, 1 or 2</h3>
+      <div class="table-wrap">
+        <table class="codes values">
+          <thead><tr><th>Code</th><th>Number</th><th>Colour</th><th>Shading</th><th>Shape</th></tr></thead>
+          <tbody>
+            <tr><th>0</th><td>1</td><td>red</td><td>open</td><td>diamond</td></tr>
+            <tr><th>1</th><td>2</td><td>green</td><td>striped</td><td>oval</td></tr>
+            <tr><th>2</th><td>3</td><td>purple</td><td>solid</td><td>squiggle</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Which value gets which code doesn't matter; it only has to be the same for every card. A card becomes four codes: two striped red ovals is (1, 0, 1, 1).</p>
+
+      <h3><span class="step">2</span>"All the same or all different" means "adds up to a multiple of 3"</h3>
+      <p>Three codes can mix in only ten ways. Exactly the four that are all the same or all different add up to a multiple of 3:</p>
+      <div class="sums">
+        <span class="ok">0+0+0 = 0</span><span class="ok">1+1+1 = 3</span><span class="ok">2+2+2 = 6</span><span class="ok">0+1+2 = 3</span>
+        <span>0+0+1 = 1</span><span>0+0+2 = 2</span><span>1+1+0 = 2</span><span>1+1+2 = 4</span><span>2+2+0 = 4</span><span>2+2+1 = 5</span>
+      </div>
+      <p>The reason, in one line: if two codes are equal (call it <var>a</var>) and the third is different (<var>b</var>), the total <var>a</var> + <var>a</var> + <var>b</var> is 3<var>a</var> plus (<var>b</var> − <var>a</var>), and <var>b</var> − <var>a</var> is 1, 2, −1 or −2, never a multiple of 3. So three cards are a set exactly when all four of their sums are multiples of 3:</p>
       <div class="table-wrap">
         <table class="codes">
           <thead><tr><th></th><th>Number</th><th>Colour</th><th>Shading</th><th>Shape</th></tr></thead>
@@ -132,6 +161,36 @@
           </tbody>
         </table>
       </div>
+
+      <h3><span class="step">3</span>Any two cards decide the third</h3>
+      <p>Pick any two cards. For each attribute there is exactly one code that brings the sum to a multiple of 3: the same value if the two cards agree, the remaining value if they differ. So every pair of cards belongs to exactly one set, and the card that completes it can be worked out without looking.</p>
+      <div class="deal" id="deal" aria-live="polite">
+        <div class="deal-cards">
+          <div class="deal-card" id="deal-a"></div><span class="op">+</span>
+          <div class="deal-card" id="deal-b"></div><span class="op">+</span>
+          <div class="deal-card third" id="deal-c"></div>
+        </div>
+        <div class="table-wrap"><table class="codes deal-table" id="deal-table"></table></div>
+        <button id="deal-again" class="small" type="button">Deal two more</button>
+      </div>
+
+      <h3><span class="step">4</span>Searching a board</h3>
+      <p>With 12 cards there are 220 groups of three (12 × 11 × 10 ÷ 6), and the app simply checks every one. That takes a fraction of a millisecond:</p>
+      <pre class="code"><code>for each group of 3 cards:
+  for each of the 4 attributes:
+    add up the 3 codes
+  all 4 sums multiples of 3?
+    then it's a set</code></pre>
+      <p>Step 3 gives a faster way, which matters only for much bigger boards: for each of the 66 pairs, work out the card that would complete it and check whether it's on the table.</p>
+
+      <h3><span class="step">5</span>A few things that follow</h3>
+      <ul>
+        <li><strong>The deck has 81 cards,</strong> one for every combination: 3 × 3 × 3 × 3.</li>
+        <li><strong>It contains 1,080 sets.</strong> There are 81 × 80 ÷ 2 = 3,240 pairs of cards, each pair is in exactly one set, and each set contains 3 pairs: 3,240 ÷ 3 = 1,080.</li>
+        <li><strong>A board of 12 has about 2.8 sets on average.</strong> Once two cards are fixed, only 1 of the other 79 cards completes their set, so any group of three is a set with chance 1 in 79, and 220 ÷ 79 ≈ 2.8.</li>
+        <li><strong>A board of 12 with no set at all happens roughly once in 30 deals</strong> (<a href="http://norvig.com/SET.html">Peter Norvig worked out the odds</a>). The most cards you can lay out with no set among them is 20, a result mathematicians have proved.</li>
+        <li><strong>Sets are straight lines.</strong> Think of each card as a point in a four-dimensional grid with three positions along each axis, wrapping round at the edges. Three cards are a set exactly when they lie on a line.</li>
+      </ul>
     </section>
 
     <!-- ========================================================= accuracy -->
@@ -196,6 +255,7 @@
   </main>
 
   <div id="tooltip" class="tooltip" role="status" hidden></div>
+  <script src="cards.js"></script>
   <script src="how.js"></script>
 </body>
 </html>
