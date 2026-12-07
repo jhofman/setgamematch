@@ -200,7 +200,7 @@
 
   // tapping a card on the photo opens it too
   photo.addEventListener("click", (e) => {
-    if (anim) { stopAnimation(); return; }
+    if (anim) { if (anim.stepping) anim.next(); else stopAnimation(); return; }
     const r = photo.getBoundingClientRect();
     // the canvas is letterboxed by object-fit: contain
     const scale = Math.min(r.width / photo.width, r.height / photo.height);
@@ -382,9 +382,9 @@
     return d;
   }
 
-  function addBadgePiece(badge, card, step) {
+  function addBadgePiece(badge, card, step, instant) {
     const span = document.createElement("span");
-    span.className = "piece";
+    span.className = instant ? "piece instant" : "piece";
     span.innerHTML = badgePiece(card, step);
     badge.appendChild(span);
   }
@@ -513,31 +513,37 @@
     }
   }
 
-  function animateDetection() {
+  /**
+   * mode "quick": plays straight through, briskly (the first time on a device).
+   * mode "step": slower, pausing at the end of each step for Back / Next.
+   */
+  function animateDetection(mode) {
     stopAnimation();
+    const stepping = mode === "step";
+    const speed = stepping ? 0.7 : 1.3;          // timeline ms per real ms
     if (!state.image || !state.cards.length) return;
     const layers = weakestAndThreshold(state.image);
     const cards = state.cards.slice(), n = cards.length;
     const outlines = cards.map(symbolOutlines);
     const unit = Math.max(photo.width, photo.height) / 1000;
-    const stagger = Math.min(90, 700 / n);      // delay between cards within a step
+    const stagger = Math.min(70, 500 / n);      // delay between cards within a step
 
     const STEPS = [
-      { key: "grey", ms: 1000, n: 1, text: "Cards are bright in every colour channel" },
-      { key: "bw", ms: 1300, n: 2, text: "Keep only what's brighter than the cut-off" },
-      { key: "outline", ms: 1300, n: 3, text: "Find each card's four corners" },
-      { key: "number", ms: 1500, n: 4, text: "Number: which slots the symbols sit in" },
-      { key: "color", ms: 1600, n: 5, text: "Colour: where the ink's hue falls" },
-      { key: "shading", ms: 1600, n: 6, text: "Shading: how much ink is inside (dashed)" },
-      { key: "shape", ms: 1600, n: 7, text: "Shape: how it fills its box and outline" },
-      { key: "read", ms: 1300 + stagger * n, n: 8, text: "Put it together" },
-      { key: "fade", ms: 450, n: 0, text: "" },
+      { key: "grey", ms: 700, n: 1, text: "Cards are bright in every colour channel" },
+      { key: "bw", ms: 1000, n: 2, text: "Keep only what's brighter than the cut-off" },
+      { key: "outline", ms: 900, n: 3, text: "Find each card's four corners" },
+      { key: "number", ms: 1000, n: 4, text: "Number: which slots the symbols sit in" },
+      { key: "color", ms: 1100, n: 5, text: "Colour: where the ink's hue falls" },
+      { key: "shading", ms: 1100, n: 6, text: "Shading: how much ink is inside (dashed)" },
+      { key: "shape", ms: 1100, n: 7, text: "Shape: how it fills its box and outline" },
+      { key: "read", ms: 800 + stagger * n, n: 8, text: "Put it together" },
+      { key: "fade", ms: 350, n: 0, text: "" },
     ];
     let t0 = 0;
     for (const st of STEPS) { st.start = t0; t0 += st.ms; }
     const end = t0;
     const at = (key) => STEPS.find((st) => st.key === key).start;
-    const traceEach = Math.min(380, 2400 / n), traceGap = (1100 - traceEach) / Math.max(1, n - 1);
+    const traceEach = Math.min(300, 1800 / n), traceGap = (750 - traceEach) / Math.max(1, n - 1);
     const info = { cards, stagger, hist: layers.hist, threshold: layers.threshold };
 
     let current = null, shown = 0;
@@ -545,25 +551,69 @@
     $("overlay").innerHTML = "";
     $("replay").hidden = true;
     $("rule").hidden = false;
-    const start = performance.now();
+    $("rule").title = stepping ? "" : "Tap to skip";
+    $("rule-nav").hidden = !stepping;
+    const shownSteps = STEPS.filter((st) => st.n);     // the numbered steps (not the fade)
+
+    /** Badges as they stand at the start of `step`: every earlier attribute's piece, without animation. */
+    function rebuildOverlay(step) {
+      $("overlay").innerHTML = "";
+      badges.length = 0;
+      const k = ATTRS.indexOf(step.key);
+      if (k <= 0) return;
+      cards.forEach((c, i) => {
+        badges[i] = makeBadge(c);
+        for (const a of ATTRS.slice(0, k)) addBadgePiece(badges[i], c, a, true);
+      });
+    }
+
+    let t = 0, last = performance.now();
+    function jump(to) {
+      t = to;
+      current = null;    // forces the step to be set up afresh on the next frame
+    }
+    anim = {
+      stepping,
+      next() {
+        const k = shownSteps.indexOf(current);
+        if (k >= shownSteps.length - 1) stopAnimation();
+        else jump(shownSteps[k + 1].start);
+      },
+      back() {
+        const k = shownSteps.indexOf(current);
+        // first press goes back to the start of this step, unless it has only just begun
+        if (t - current.start > 400 / speed || k <= 0) jump(current.start);
+        else jump(shownSteps[k - 1].start);
+      },
+    };
 
     function frame(now) {
-      const t = now - start;
-      const step = STEPS.find((st) => t >= st.start && t < st.start + st.ms) || STEPS[STEPS.length - 1];
+      t += (now - last) * speed;
+      last = now;
+      // stepping: hold at the end of the step being shown until Next
+      if (stepping && current) t = Math.min(t, current.start + current.ms - 1);
+      let step = STEPS.find((st) => t >= st.start && t < st.start + st.ms) || STEPS[STEPS.length - 1];
+      if (stepping && step.key === "fade") step = STEPS[STEPS.length - 2];
       const local = t - step.start;
       if (step !== current) {
         current = step;
         shown = 0;
-        if (step.key === "read") { $("overlay").innerHTML = ""; badges.length = 0; }
+        rebuildOverlay(step);
         if (step.key !== "fade") drawRule(step, info);    // keep the last caption while fading
+        if (stepping) {
+          const k = shownSteps.indexOf(step);
+          $("rule-count").textContent = `${k + 1} of ${shownSteps.length}`;
+          $("rule-back").disabled = k === 0 && local < 400;
+          $("rule-next").textContent = k === shownSteps.length - 1 ? "Done" : "Next ›";
+        }
       }
 
       ctx.globalAlpha = 1;
       ctx.drawImage(layers.photo, 0, 0);
       if (step.key === "grey" || step.key === "bw") {
-        ctx.globalAlpha = ease((t - 250) / 550);
+        ctx.globalAlpha = ease((t - 150) / 450);
         ctx.drawImage(layers.grey, 0, 0);
-        ctx.globalAlpha = ease((t - at("bw") - 300) / 400);
+        ctx.globalAlpha = ease((t - at("bw") - 250) / 300);
         ctx.drawImage(layers.bw, 0, 0);
       } else {
         // the photo comes back, dimmed, and stays dimmed until the end
@@ -621,10 +671,10 @@
         }
         if (step.key === "fade") for (const d of $("overlay").children) d.style.opacity = "0";
       }
-      if (t < end) anim.raf = requestAnimationFrame(frame);
+      if (stepping || t < end) anim.raf = requestAnimationFrame(frame);
       else stopAnimation();
     }
-    anim = { raf: requestAnimationFrame(frame) };
+    anim.raf = requestAnimationFrame(frame);
   }
 
   function stopAnimation() {
@@ -633,13 +683,24 @@
     anim = null;
     $("overlay").innerHTML = "";
     $("rule").hidden = true;
+    $("rule-nav").hidden = true;
     ctx.globalAlpha = 1;
     $("replay").hidden = !state.cards.length;
     draw();
   }
 
-  $("replay").addEventListener("click", (e) => { e.stopPropagation(); animateDetection(); });
-  $("rule").addEventListener("click", () => stopAnimation());
+  $("replay").addEventListener("click", (e) => { e.stopPropagation(); animateDetection("step"); });
+  // the quick version is skipped by tapping it; the step-through has buttons
+  $("rule").addEventListener("click", () => { if (anim && !anim.stepping) stopAnimation(); });
+  $("rule-next").addEventListener("click", (e) => { e.stopPropagation(); if (anim) anim.next(); });
+  $("rule-back").addEventListener("click", (e) => { e.stopPropagation(); if (anim) anim.back(); });
+  $("rule-close").addEventListener("click", (e) => { e.stopPropagation(); stopAnimation(); });
+  document.addEventListener("keydown", (e) => {
+    if (!anim || !anim.stepping || editor.open) return;
+    if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); anim.next(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); anim.back(); }
+    else if (e.key === "Escape") stopAnimation();
+  });
 
   // ------------------------------------------------------------- processing
   let worker = null;
@@ -728,7 +789,14 @@
       state.selected = 0;     // once shown, the first set is highlighted
       render();
       $("replay").hidden = !cards.length;
-      if (cards.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) animateDetection();
+      // play the animation by itself only the first time on this device;
+      // after that it's one tap away ("How it found them")
+      let seen = false;
+      try { seen = localStorage.getItem("seen-animation") === "1"; } catch (e) { /* private mode */ }
+      if (cards.length && !seen && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        try { localStorage.setItem("seen-animation", "1"); } catch (e) { /* private mode */ }
+        animateDetection("quick");
+      }
     } catch (err) {
       $("summary").innerHTML = "Could not read that photo<small>" + String(err.message || err) + "</small>";
     } finally {

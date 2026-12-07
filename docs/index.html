@@ -82,9 +82,17 @@
           How it found them
         </button>
       </div>
-      <div id="rule" class="rule" hidden title="Tap to skip">
+      <div id="rule" class="rule" hidden>
         <div id="rule-caption" class="rule-caption" aria-live="polite"></div>
         <svg id="rule-chart" class="rule-chart" width="100%" aria-hidden="true"></svg>
+        <div id="rule-nav" class="rule-nav" hidden>
+          <button id="rule-back" class="small" type="button">‹ Back</button>
+          <span id="rule-count" class="rule-count"></span>
+          <button id="rule-next" class="small primary" type="button">Next ›</button>
+          <button id="rule-close" class="icon-btn" type="button" aria-label="Close the walkthrough">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.7 3.7a1 1 0 0 1 1.4 0L8 6.6l2.9-2.9a1 1 0 1 1 1.4 1.4L9.4 8l2.9 2.9a1 1 0 0 1-1.4 1.4L8 9.4l-2.9 2.9a1 1 0 0 1-1.4-1.4L6.6 8 3.7 5.1a1 1 0 0 1 0-1.4Z"/></svg>
+          </button>
+        </div>
       </div>
       <p id="summary" role="status"></p>
       <section class="box" id="sets-box" hidden>

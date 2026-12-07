@@ -402,3 +402,10 @@ blockquote {
 .rule-dot { stroke: var(--bg-2); stroke-width: 1.5; animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
 .rule-fade { animation: fade-in 0.4s ease both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.badge .piece.instant { animation: none; }
+.rule-nav { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rule-nav .small { min-height: 34px; }
+.rule-count { flex: 1; text-align: center; font-size: 0.8125rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rule-nav .icon-btn { flex: 0 0 34px; }
+.rule-nav button:disabled { opacity: 0.4; cursor: default; }
