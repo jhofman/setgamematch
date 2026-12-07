@@ -3,9 +3,9 @@
  * Online, files always come from the network (and refresh the copy), so a new
  * deploy shows up immediately; the cached copy is only used when offline.
  */
-const CACHE = "set-finder-v11";
+const CACHE = "set-finder-v13";
 const FILES = [
-  "./", "index.html", "style.css", "app.js", "setvision.js", "worker.js", "manifest.webmanifest",
+  "./", "index.html", "style.css", "app.js", "cards.js", "setvision.js", "worker.js", "manifest.webmanifest",
   "how.html", "how.js", "how/data.json",
   "how/board.jpg", "how/whiteness.jpg", "how/threshold.png", "how/outlines.jpg",
   "how/card-warped.jpg", "how/card-normalised.jpg", "how/card-ink.png", "how/card-symbols.png",

@@ -233,6 +233,43 @@
     drawHue(); drawFill(); drawShape(); drawSparks();
   }
 
+  // --------------------------------------------- "any two cards decide the third"
+  const ATTRS = [
+    ["Number", "number", [1, 2, 3]],
+    ["Colour", "color", ["red", "green", "purple"]],
+    ["Shading", "shading", ["open", "striped", "solid"]],
+    ["Shape", "shape", ["diamond", "oval", "squiggle"]],
+  ];
+  const randomCard = () => {
+    const c = {};
+    for (const [, key, values] of ATTRS) c[key] = values[Math.floor(Math.random() * 3)];
+    return c;
+  };
+  function deal() {
+    const a = randomCard();
+    let b = randomCard();
+    while (ATTRS.every(([, key]) => a[key] === b[key])) b = randomCard();
+    const c = {};
+    let rows = "";
+    for (const [label, key, values] of ATTRS) {
+      const x = values.indexOf(a[key]), y = values.indexOf(b[key]);
+      const z = (6 - x - y) % 3;          // the code that makes x + y + z a multiple of 3
+      c[key] = values[z];
+      const why = x === y ? "same twice, so the same again" : "two different, so the third value";
+      rows += `<tr><th>${label}</th><td>${a[key]}&nbsp;<small>${x}</small></td><td>${b[key]}&nbsp;<small>${y}</small></td>` +
+        `<td class="third">${c[key]}&nbsp;<small>${z}</small></td></tr>` +
+        `<tr class="why"><td colspan="4">${why}: <span class="sum">${x} + ${y} + ${z} = ${x + y + z}</span></td></tr>`;
+    }
+    $("deal-a").innerHTML = window.SetCards.cardSVG(a);
+    $("deal-b").innerHTML = window.SetCards.cardSVG(b);
+    $("deal-c").innerHTML = window.SetCards.cardSVG(c);
+    $("deal-table").innerHTML = `<thead><tr><th></th><th>First</th><th>Second</th><th>Third</th></tr></thead><tbody>${rows}</tbody>`;
+  }
+  if ($("deal")) {
+    $("deal-again").addEventListener("click", deal);
+    deal();
+  }
+
   drawSlots();
   fetch("how/data.json")
     .then((r) => r.json())
