@@ -482,13 +482,15 @@
   }
 
   /**
-   * mode "quick": plays straight through, briskly (the first time on a device).
+   * mode "quick": every step, straight through in QUICK_MS (after every photo).
    * mode "step": slower, pausing at the end of each step for Back / Next.
    */
+  const QUICK_MS = 3200;   // how long the quick version after each photo takes
+
   function animateDetection(mode) {
     stopAnimation();
     const stepping = mode === "step";
-    const speed = stepping ? 0.7 : 1.3;          // timeline ms per real ms
+    let speed = 0.7;                              // timeline ms per real ms (set below for quick)
     if (!state.image || !state.cards.length) return;
     const layers = weakestAndThreshold(state.image);
     const cards = state.cards.slice(), n = cards.length;
@@ -496,26 +498,24 @@
     const unit = Math.max(photo.width, photo.height) / 1000;
     const stagger = Math.min(70, 500 / n);      // delay between cards within a step
 
-    // The quick version (after every photo) is just finding the cards; the
-    // step-through adds a step per attribute, with the rule behind each.
-    const ALL_STEPS = [
-      { key: "grey", ms: 700, quick: 500, text: "Cards are bright in every colour channel" },
-      { key: "bw", ms: 1000, quick: 600, text: "Keep only what's brighter than the cut-off" },
-      { key: "outline", ms: 900, quick: 800, text: "Find each card's four corners" },
+    // Both versions show every step; the quick one (after every photo) just
+    // runs the same timeline much faster, captioned on the photo.
+    const STEPS = [
+      { key: "grey", ms: 700, text: "Cards are bright in every colour channel" },
+      { key: "bw", ms: 1000, text: "Keep only what's brighter than the cut-off" },
+      { key: "outline", ms: 900, text: "Find each card's four corners" },
       { key: "number", ms: 1000, text: "Number: which slots the symbols sit in" },
       { key: "color", ms: 1100, text: "Colour: where the ink's hue falls" },
       { key: "shading", ms: 1100, text: "Shading: how much ink is inside (dashed)" },
       { key: "shape", ms: 1100, text: "Shape: how it fills its box and outline" },
-      { key: "read", ms: 800 + stagger * n, quick: 700 + stagger * n, text: "Put it together" },
-      { key: "fade", ms: 350, quick: 300, text: "" },
+      { key: "read", ms: 800 + stagger * n, text: "Put it together" },
+      { key: "fade", ms: 350, text: "" },
     ];
-    const STEPS = ALL_STEPS.filter((st) => stepping || st.quick)
-      .map((st) => Object.assign({}, st, { ms: stepping ? st.ms : st.quick }));
     STEPS.forEach((st, i) => { st.n = st.text ? i + 1 : 0; });
-    if (!stepping) STEPS.find((st) => st.key === "read").text = "Read each card";
     let t0 = 0;
     for (const st of STEPS) { st.start = t0; t0 += st.ms; }
     const end = t0;
+    if (!stepping) speed = end / QUICK_MS;        // the whole thing in QUICK_MS
     const at = (key) => { const st = STEPS.find((x) => x.key === key); return st ? st.start : Infinity; };
     const traceEach = Math.min(300, 1800 / n), traceGap = (750 - traceEach) / Math.max(1, n - 1);
     const info = { cards, stagger, hist: layers.hist, threshold: layers.threshold };
@@ -767,8 +767,8 @@
       state.selected = 0;     // once shown, the first set is highlighted
       render();
       $("replay").hidden = !cards.length;
-      // a quick replay of finding the cards after every photo; the full
-      // step-through is one tap away ("How it found them")
+      // a quick run through every step after each photo; the slow
+      // step-through is one tap away ("Show the steps")
       if (cards.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) animateDetection("quick");
     } catch (err) {
       $("summary").innerHTML = "Could not read that photo<small>" + String(err.message || err) + "</small>";
