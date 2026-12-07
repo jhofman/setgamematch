@@ -76,7 +76,7 @@ Known limits:
 
 * Cards need a background darker than they are. A white tablecloth will not work.
 * Cards that touch or overlap are often missed. In a photo of all 81 cards laid edge to edge it finds 69.
-* Strong glare can erase an outline or stripes completely; the app lets you tap a card to correct it.
+* Strong glare can erase an outline or stripes completely; the app draws what it read over each card, so a misread stands out, and you can tap the card to correct it.
 
 ## Tests
 

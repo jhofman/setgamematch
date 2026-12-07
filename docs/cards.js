@@ -8,7 +8,7 @@
   const INK = { red: "#e5352b", green: "#1a9e4b", purple: "#6a3fa0" };
 
   /** Outline of a squiggle in a 40 x 80 box (same curve as tests/make_assets.py). */
-  const SQUIGGLE = (function () {
+  const SQUIGGLE_POINTS = (function () {
     const n = 48, amp = 6.5, r = 11.5, left = [], right = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n, y = 12 + 56 * t, x = 20 + amp * Math.sin(2 * Math.PI * t);
@@ -21,9 +21,9 @@
       for (let k = 1; k < 12; k++) out.push([cx + r * Math.cos(a0 + Math.PI * k / 12), cy + r * Math.sin(a0 + Math.PI * k / 12)]);
       return out;
     };
-    const pts = right.concat(cap(right[n], left[n]), left.slice().reverse(), cap(left[0], right[0]));
-    return pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+    return right.concat(cap(right[n], left[n]), left.slice().reverse(), cap(left[0], right[0]));
   })();
+  const SQUIGGLE = SQUIGGLE_POINTS.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
 
   /** One symbol, in a 40 x 80 box. */
   function symbolMarkup(card) {
@@ -50,5 +50,5 @@
       `<rect class="face" x="1" y="1" width="148" height="98" rx="9"/>${symbols}</svg>`;
   }
 
-  window.SetCards = { INK, symbolMarkup, cardSVG, cardName };
+  window.SetCards = { INK, SQUIGGLE_POINTS, symbolMarkup, cardSVG, cardName };
 })();

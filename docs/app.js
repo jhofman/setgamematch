@@ -12,7 +12,7 @@
   const FULL_MAX = 4096;   // longest side handed to the detector (canvas size limits on phones)
 
   // revealed: whether the sets are shown, or only how many there are
-  const state = { cards: [], sets: [], selected: null, revealed: false, image: null };
+  const state = { cards: [], sets: [], selected: null, revealed: false, image: null, drawing: true };
 
   // card drawings live in cards.js, shared with the "How it works" page
   const { symbolMarkup, cardSVG } = window.SetCards;
@@ -36,6 +36,8 @@
     const unit = Math.max(photo.width, photo.height) / 1000;
     ctx.putImageData(state.image, 0, 0);
     ctx.lineJoin = "round";
+    // what was read, drawn over each card: a misread is a drawing that doesn't match
+    if (state.drawing) for (const card of state.cards) drawReading(card, { outline: 1, pattern: 1, colour: 1, alpha: READING_ALPHA });
 
     if (state.revealed && state.selected !== null && state.sets[state.selected]) {
       // spotlight one set: dim everything except its three cards
@@ -70,25 +72,26 @@
   function render() {
     state.sets = SV.findSets(state.cards);
     if (state.selected !== null && state.selected >= state.sets.length) state.selected = state.sets.length ? 0 : null;
-    const summary = $("summary"), sets = $("sets"), cards = $("cards");
+    const summary = $("summary"), sets = $("sets");
 
     if (!state.cards.length) {
       summary.innerHTML = "No cards found<small>Try again with the cards on a darker, plain surface, " +
         "all fully in the frame and not touching.</small>";
     } else if (!state.sets.length) {
       summary.innerHTML = `No sets among ${plural(state.cards.length, "card")}<small>` +
-        "If the cards below look right, deal three more.</small>";
+        "If every drawing matches its card, deal three more. Tap a card to fix it.</small>";
     } else {
-      summary.innerHTML = `${plural(state.sets.length, "set")} among ${plural(state.cards.length, "card")}`;
+      summary.innerHTML = `${plural(state.sets.length, "set")} among ${plural(state.cards.length, "card")}` +
+        "<small>What was read is drawn on each card. Tap a card to fix it.</small>";
     }
     const tip = $("sets-box").querySelector("small");
     tip.textContent = !state.revealed ? (state.sets.length > 1 ? "Can you find them?" : "Can you find it?")
       : state.sets.length > 1 ? "Tap one to show it on the photo" : "Shown on the photo";
     $("hide-sets").hidden = !state.revealed;
     $("sets-box").hidden = !state.sets.length;
-    $("cards-box").hidden = !state.cards.length;
     $("set-count").textContent = state.sets.length;
-    $("card-count").textContent = state.cards.length;
+    $("show-drawing").hidden = !state.cards.length || !!anim;
+    showDrawingLabel();
 
     sets.innerHTML = "";
     if (!state.revealed && state.sets.length) {
@@ -117,16 +120,20 @@
       sets.appendChild(b);
     });
 
-    cards.innerHTML = "";
-    state.cards.forEach((card, i) => {
-      const b = document.createElement("button");
-      b.className = "card-button";
-      b.innerHTML = cardSVG(card);
-      b.addEventListener("click", () => openEditor(i));
-      cards.appendChild(b);
-    });
     draw();
   }
+
+  function showDrawingLabel() {
+    const b = $("show-drawing");
+    b.setAttribute("aria-pressed", String(state.drawing));
+    b.querySelector("span").textContent = state.drawing ? "Hide drawing" : "Show drawing";
+  }
+  $("show-drawing").addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.drawing = !state.drawing;
+    showDrawingLabel();
+    draw();
+  });
 
   // ----------------------------------------------------------------- editor
   const editor = $("editor");
@@ -248,21 +255,140 @@
     if (text) c.innerHTML = `<span class="n">${n}</span>${text}`;
   }
 
-  function popCard(card) {
-    const map = photoToStage();
-    const q = card.quad.map(map);
-    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
-    const w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), h = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
-    let angle = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) * 180 / Math.PI;
-    if (angle > 90) angle -= 180;
-    if (angle <= -90) angle += 180;
-    const d = document.createElement("div");
-    d.className = "pop";
-    d.style.width = w + "px";
-    d.style.height = h + "px";
-    d.style.transform = `translate(${cx - w / 2}px, ${cy - h / 2}px) rotate(${angle}deg)`;
-    d.innerHTML = cardSVG(card);
-    $("overlay").appendChild(d);
+  // ---- the reading, drawn back over the photo
+  // Each symbol is drawn where the detector found it, through the card's
+  // perspective, so a wrong number, shape, shading or colour stands out.
+  const READING_ALPHA = 0.6;
+
+  const SQUIGGLE_UNIT = (function () {   // the squiggle, scaled to a unit box
+    const pts = window.SetCards.SQUIGGLE_POINTS;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    return pts.map((p) => [(p[0] - x0) / (x1 - x0), (p[1] - y0) / (y1 - y0)]);
+  })();
+
+  /** A symbol's outline in a unit box; `aspect` is its height over width on the card. */
+  function unitOutline(shape, aspect) {
+    if (shape === "diamond") return [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]];
+    if (shape === "squiggle") return SQUIGGLE_UNIT;
+    // an oval: two half circles of the symbol's width, joined by straight sides
+    const ry = Math.min(0.5, 0.5 / aspect), pts = [];
+    for (let k = 0; k <= 16; k++) {
+      const a = Math.PI * (1 + k / 16);
+      pts.push([0.5 + 0.5 * Math.cos(a), ry + ry * Math.sin(a)]);
+    }
+    for (let k = 0; k <= 16; k++) {
+      const a = Math.PI * k / 16;
+      pts.push([0.5 + 0.5 * Math.cos(a), 1 - ry + ry * Math.sin(a)]);
+    }
+    return pts;
+  }
+
+  /** Where the symbols are on the flattened card: as found, or (after a correction) in their slots. */
+  function symbolBoxes(card) {
+    const found = (card.symbols || []).slice().sort((a, b) => a.x - b.x);
+    if (found.length === card.number) return found;
+    const W = SV.CARD_W || 300, H = SV.CARD_H || 200, pitch = RULES ? RULES.pitch : 0.283;
+    const avg = (key, dflt) => (found.length ? found.reduce((s, b) => s + b[key], 0) / found.length : dflt);
+    const w = avg("w", 0.18 * W), h = avg("h", 0.66 * H);
+    return Array.from({ length: card.number }, (_, i) => ({
+      x: W * (0.5 + (i - (card.number - 1) / 2) * pitch) - w / 2, y: H / 2 - h / 2, w, h,
+    }));
+  }
+
+  const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const geometry = new WeakMap();
+
+  /** Each symbol of the card's reading in photo pixels: outline, stripes and line width. */
+  function readingGeometry(card) {
+    const key = card.number + card.shape + card.quad.join();
+    const cached = geometry.get(card);
+    if (cached && cached.key === key) return cached.symbols;
+    const map = (u, v) => SV.cardToPhoto(card.quad, u, v);
+    const symbols = symbolBoxes(card).map((b) => {
+      const poly = unitOutline(card.shape, b.h / b.w).map((p) => map(b.x + p[0] * b.w, b.y + p[1] * b.h));
+      const along = [0];          // distance round the outline, for drawing it bit by bit
+      for (let k = 1; k <= poly.length; k++) along.push(along[k - 1] + dist(poly[k - 1], poly[k % poly.length]));
+      const n = Math.max(6, Math.round(b.h / 8)), stripes = [];
+      for (let k = 1; k < n; k++) {
+        const v = b.y + b.h * k / n;
+        stripes.push([map(b.x - 2, v), map(b.x + b.w + 2, v)]);
+      }
+      const width = dist(map(b.x, b.y + b.h / 2), map(b.x + b.w, b.y + b.h / 2));
+      return { poly, along, stripes, line: Math.max(1.2, 0.06 * width) };
+    });
+    geometry.set(card, { key, symbols });
+    return symbols;
+  }
+
+  function mix(a, b, f) {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * f)).join(",")})`;
+  }
+
+  /**
+   * Draw a card's reading. Each part runs 0..1: `outline` traces the shapes,
+   * `pattern` fills in the shading, `colour` turns white into the ink.
+   */
+  function drawReading(card, o) {
+    if (!SV.cardToPhoto || !o.alpha) return;     // an older detector script still cached
+    const colour = mix("#ffffff", INK[card.color], o.colour);
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const s of readingGeometry(card)) {
+      const outline = () => {
+        ctx.beginPath();
+        s.poly.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.closePath();
+      };
+      // wash out the ink inside, so that what shows is the reading's shading:
+      // a solid symbol read as open comes out pale (white drawn on white would
+      // vanish, so this waits for the colour)
+      if (o.pattern > 0 && o.colour > 0) {
+        outline();
+        ctx.globalAlpha = 0.6 * o.colour;
+        ctx.fillStyle = "#eeebe4";
+        ctx.fill();
+      }
+      if (o.pattern > 0 && card.shading === "solid") {
+        outline();
+        ctx.globalAlpha = Math.min(1, 1.3 * o.alpha) * o.pattern;
+        ctx.fillStyle = colour;
+        ctx.fill();
+      } else if (o.pattern > 0 && card.shading === "striped") {
+        ctx.save();
+        outline();
+        ctx.clip();
+        ctx.globalAlpha = o.alpha;
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = 0.5 * s.line;
+        ctx.beginPath();
+        for (const [a, b] of s.stripes.slice(0, Math.ceil(s.stripes.length * o.pattern))) {
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (o.outline > 0) {
+        // the outline, traced a fraction of the way round
+        let left = o.outline * s.along[s.along.length - 1];
+        ctx.beginPath();
+        ctx.moveTo(s.poly[0][0], s.poly[0][1]);
+        for (let k = 1; k <= s.poly.length && left > 0; k++) {
+          const a = s.poly[k - 1], b = s.poly[k % s.poly.length], seg = s.along[k] - s.along[k - 1];
+          const f = seg ? Math.min(1, left / seg) : 1;
+          ctx.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+          left -= seg;
+        }
+        ctx.globalAlpha = o.alpha;
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = s.line;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   /** Card i's outline, traced a fraction f of the way round, with its corners once complete. */
@@ -320,17 +446,20 @@
   }
 
   // ---- badges: one per card, gaining a piece at each attribute step
-  const ATTRS = ["number", "color", "shading", "shape"];
+  const ATTRS = ["number", "shape", "shading", "color"];   // the order of the steps
+
+  const NEUTRAL = "#57606a";
 
   function badgePiece(card, step) {
     const ink = INK[card.color];
     if (step === "number") return `<b>${card.number}</b>`;
     if (step === "color") return `<i class="swatch-dot" style="background:${ink}"></i>`;
+    // the colour comes last, so the shape and shading pieces are drawn in grey
     if (step === "shading") {
-      const fill = card.shading === "solid" ? ink : card.shading === "striped" ? `url(#stripe-${card.color})` : "#fff";
-      return `<svg viewBox="0 0 22 22"><rect x="2" y="2" width="18" height="18" rx="4" fill="${fill}" stroke="${ink}" stroke-width="2.5"/></svg>`;
+      const fill = card.shading === "solid" ? NEUTRAL : card.shading === "striped" ? "url(#stripe-grey)" : "#fff";
+      return `<svg viewBox="0 0 22 22"><rect x="2" y="2" width="18" height="18" rx="4" fill="${fill}" stroke="${NEUTRAL}" stroke-width="2.5"/></svg>`;
     }
-    const shape = symbolMarkup({ color: card.color, shading: "open", shape: card.shape });
+    const shape = symbolMarkup({ color: card.color, shading: "open", shape: card.shape }).replace(ink, NEUTRAL);
     return `<svg viewBox="-2 -2 44 84" class="tall">${shape}</svg>`;
   }
 
@@ -505,10 +634,10 @@
       { key: "bw", ms: 1000, text: "Keep only what's brighter than the cut-off" },
       { key: "outline", ms: 900, text: "Find each card's four corners" },
       { key: "number", ms: 1000, text: "Number: which slots the symbols sit in" },
-      { key: "color", ms: 1100, text: "Colour: where the ink's hue falls" },
-      { key: "shading", ms: 1100, text: "Shading: how much ink is inside (dashed)" },
       { key: "shape", ms: 1100, text: "Shape: how it fills its box and outline" },
-      { key: "read", ms: 800 + stagger * n, text: "Put it together" },
+      { key: "shading", ms: 1100, text: "Shading: how much ink is inside (dashed)" },
+      { key: "color", ms: 1100, text: "Colour: where the ink's hue falls" },
+      { key: "check", ms: 1100, text: "Drawn over the photo: a misread won't match" },
       { key: "fade", ms: 350, text: "" },
     ];
     STEPS.forEach((st, i) => { st.n = st.text ? i + 1 : 0; });
@@ -524,6 +653,7 @@
     const badges = [];
     $("overlay").innerHTML = "";
     $("replay").hidden = true;
+    $("show-drawing").hidden = true;
     // the step-through explains itself in the panel; the quick version just captions the photo
     $("rule").hidden = !stepping;
     $("rule-nav").hidden = !stepping;
@@ -597,31 +727,30 @@
         ctx.globalAlpha = 1 - ease((t - at("outline")) / 400);
         ctx.drawImage(layers.bw, 0, 0);
         const fading = step.key === "fade" ? ease(local / step.ms) : 0;
-        ctx.globalAlpha = 0.5 * (1 - fading);
+        // undimmed for the check, so the drawing can be compared with the cards
+        ctx.globalAlpha = 0.5 * (1 - ease((t - at("check")) / 500));
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, photo.width, photo.height);
         ctx.globalAlpha = 1 - fading;
         cards.forEach((c, i) => traceOutline(c.quad, clamp01((t - at("outline") - i * traceGap) / traceEach), unit));
 
-        // symbol boxes from the number step on: white while counting, then the ink colour;
+        // symbol boxes from the number step on, fading as the shapes are traced in them;
         // during the shading step, the inner region that is measured, dashed
-        if (t >= at("number") && t < at("read") + 400) {
+        if (t >= at("number") && t < at("shading") + at("shading") - at("shape")) {
+          const boxes = 1 - ease((t - at("shape") - 300) / (at("shading") - at("shape")));
           cards.forEach((c, i) => {
             const grow = clamp01((t - at("number") - i * stagger) / 250);
             if (!grow) return;
-            const coloured = t >= at("color") + i * stagger;
             for (const o of outlines[i]) {
-              strokePoly(o.box, grow);
-              if (coloured) {
+              if (boxes > 0) {
+                strokePoly(o.box, grow);
                 ctx.save();
-                ctx.globalAlpha *= 0.2;
-                ctx.fillStyle = INK[c.color];
-                ctx.fill();
+                ctx.globalAlpha *= boxes;
+                ctx.lineWidth = 2.5 * unit;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
                 ctx.restore();
               }
-              ctx.lineWidth = 2.5 * unit;
-              ctx.strokeStyle = coloured ? INK[c.color] : "#ffffff";
-              ctx.stroke();
               if (step.key === "shading" && local >= i * stagger) {
                 strokePoly(o.core, clamp01((local - i * stagger) / 250));
                 ctx.save();
@@ -634,6 +763,14 @@
             }
           });
         }
+
+        // the reading, built up over the photo: outline, then shading, then colour
+        cards.forEach((c, i) => drawReading(c, {
+          outline: clamp01((t - at("shape") - i * stagger) / 500),
+          pattern: clamp01((t - at("shading") - i * stagger) / 500),
+          colour: clamp01((t - at("color") - i * stagger) / 350),
+          alpha: 1 - (1 - READING_ALPHA) * fading,
+        }));
         ctx.globalAlpha = 1;
 
         // badges gain a piece per attribute step; at the end, the card drawings pop up
@@ -643,8 +780,6 @@
             addBadgePiece(badges[shown], cards[shown], step.key);
             shown++;
           }
-        } else if (step.key === "read") {
-          while (shown < n && local >= shown * stagger) popCard(cards[shown++]);
         }
         if (step.key === "fade") for (const d of $("overlay").children) d.style.opacity = "0";
       }
@@ -664,6 +799,7 @@
     showCaption(0, "");
     ctx.globalAlpha = 1;
     $("replay").hidden = !state.cards.length;
+    $("show-drawing").hidden = !state.cards.length;
     draw();
   }
 
@@ -732,8 +868,8 @@
     $("replay").hidden = true;
     state.cards = []; state.sets = []; state.selected = null; state.revealed = false; state.image = null;
     $("summary").textContent = "";
-    $("sets").innerHTML = ""; $("cards").innerHTML = "";
-    $("sets-box").hidden = true; $("cards-box").hidden = true;
+    $("sets").innerHTML = "";
+    $("sets-box").hidden = true; $("show-drawing").hidden = true;
     $("busy").hidden = false;
     try {
       const bitmap = await loadBitmap(source);
