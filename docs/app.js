@@ -200,6 +200,7 @@
 
   // tapping a card on the photo opens it too
   photo.addEventListener("click", (e) => {
+    if (anim) { stopAnimation(); return; }
     const r = photo.getBoundingClientRect();
     // the canvas is letterboxed by object-fit: contain
     const scale = Math.min(r.width / photo.width, r.height / photo.height);
@@ -222,6 +223,179 @@
     }
     return true;
   }
+
+  // ------------------------------------------------------ detection animation
+  // A short replay of what the detector did, drawn on the photo itself:
+  // weakest colour channel -> threshold -> card outlines -> what it read.
+  let anim = null;
+
+  function weakestAndThreshold(image) {
+    const { data, width, height } = image;
+    const grey = new ImageData(width, height), bw = new ImageData(width, height);
+    const hist = new Float64Array(256);
+    const n = width * height;
+    for (let i = 0; i < n; i++) {
+      const v = Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+      hist[v]++;
+      grey.data[i * 4] = grey.data[i * 4 + 1] = grey.data[i * 4 + 2] = v;
+      grey.data[i * 4 + 3] = 255;
+    }
+    // Otsu's threshold, as the detector uses
+    let sumAll = 0;
+    for (let t = 0; t < 256; t++) sumAll += t * hist[t];
+    let best = 0, bestVar = -1, w0 = 0, sum0 = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += hist[t];
+      if (!w0) continue;
+      const w1 = n - w0;
+      if (!w1) break;
+      sum0 += t * hist[t];
+      const d = sum0 / w0 - (sumAll - sum0) / w1, v = w0 * w1 * d * d;
+      if (v > bestVar) { bestVar = v; best = t; }
+    }
+    for (let i = 0; i < n; i++) {
+      const v = grey.data[i * 4] > best ? 255 : 0;
+      bw.data[i * 4] = bw.data[i * 4 + 1] = bw.data[i * 4 + 2] = v;
+      bw.data[i * 4 + 3] = 255;
+    }
+    const toCanvas = (img) => {
+      const c = document.createElement("canvas");
+      c.width = width; c.height = height;
+      c.getContext("2d").putImageData(img, 0, 0);
+      return c;
+    };
+    const photoCanvas = toCanvas(image);
+    return { photo: photoCanvas, grey: toCanvas(grey), bw: toCanvas(bw) };
+  }
+
+  const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const clamp01 = (x) => Math.min(1, Math.max(0, x));
+
+  /** Where photo pixel (x, y) lands in the stage, in CSS pixels (the canvas is letterboxed). */
+  function photoToStage() {
+    const r = photo.getBoundingClientRect(), st = $("stage").getBoundingClientRect();
+    const k = Math.min(r.width / photo.width, r.height / photo.height);
+    const ox = r.left - st.left + (r.width - photo.width * k) / 2, oy = r.top - st.top + (r.height - photo.height * k) / 2;
+    return (p) => [ox + p[0] * k, oy + p[1] * k];
+  }
+
+  function showCaption(n, text) {
+    const c = $("caption");
+    if (!text) { c.hidden = true; return; }
+    c.hidden = false;
+    const html = `<span class="n">${n}</span>${text}`;
+    if (c.innerHTML !== html) c.innerHTML = html;
+  }
+
+  function popCard(card) {
+    const map = photoToStage();
+    const q = card.quad.map(map);
+    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+    const w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), h = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+    let angle = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) * 180 / Math.PI;
+    if (angle > 90) angle -= 180;
+    if (angle <= -90) angle += 180;
+    const d = document.createElement("div");
+    d.className = "pop";
+    d.style.width = w + "px";
+    d.style.height = h + "px";
+    d.style.transform = `translate(${cx - w / 2}px, ${cy - h / 2}px) rotate(${angle}deg)`;
+    d.innerHTML = cardSVG(card);
+    $("overlay").appendChild(d);
+  }
+
+  /** Draw card i's outline, traced a fraction f of the way round, with corners once complete. */
+  function traceOutline(quad, f, unit) {
+    const sides = [0, 1, 2, 3].map((k) => Math.hypot(quad[(k + 1) % 4][0] - quad[k][0], quad[(k + 1) % 4][1] - quad[k][1]));
+    let left = f * sides.reduce((a, b) => a + b, 0);
+    ctx.beginPath();
+    ctx.moveTo(quad[0][0], quad[0][1]);
+    for (let k = 0; k < 4 && left > 0; k++) {
+      const a = quad[k], b = quad[(k + 1) % 4], t = Math.min(1, left / sides[k]);
+      ctx.lineTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+      left -= sides[k];
+    }
+    ctx.strokeStyle = HIGHLIGHT;
+    ctx.lineWidth = 4 * unit;
+    ctx.stroke();
+    if (f >= 1) {
+      for (const p of quad) {
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], 6 * unit, 0, 2 * Math.PI);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.lineWidth = 2.5 * unit;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function animateDetection() {
+    stopAnimation();
+    if (!state.image || !state.cards.length) return;
+    const layers = weakestAndThreshold(state.image);
+    const cards = state.cards.slice(), n = cards.length;
+    const unit = Math.max(photo.width, photo.height) / 1000;
+    // timeline, in milliseconds
+    const T = { grey: 300, bw: 1100, outline: 1700, read: 1700 + 1200 + 150, fade: 0, end: 0 };
+    const traceEach = Math.min(380, 1200 / n * 2), traceGap = (1200 - traceEach) / Math.max(1, n - 1);
+    const popGap = Math.min(160, 1100 / n);
+    T.fade = T.read + popGap * n + 700;
+    T.end = T.fade + 450;
+    let popped = 0;
+    $("overlay").innerHTML = "";
+    $("replay").hidden = true;
+    const start = performance.now();
+
+    function frame(now) {
+      const t = now - start;
+      ctx.globalAlpha = 1;
+      if (t < T.outline) {
+        // photo -> weakest channel -> black and white
+        ctx.drawImage(layers.photo, 0, 0);
+        ctx.globalAlpha = ease((t - T.grey) / 600);
+        ctx.drawImage(layers.grey, 0, 0);
+        ctx.globalAlpha = ease((t - T.bw) / 350);
+        ctx.drawImage(layers.bw, 0, 0);
+        ctx.globalAlpha = 1;
+        if (t < T.bw) showCaption(1, "Cards are bright in every colour channel");
+        else showCaption(2, "Keep only the whitest parts");
+      } else {
+        // the photo comes back, dimmed, and each card is outlined in turn
+        ctx.drawImage(layers.photo, 0, 0);
+        ctx.globalAlpha = 1 - ease((t - T.outline) / 400);
+        ctx.drawImage(layers.bw, 0, 0);
+        const dim = t < T.fade ? 0.45 : 0.45 * (1 - ease((t - T.fade) / 400));
+        ctx.globalAlpha = dim;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, photo.width, photo.height);
+        ctx.globalAlpha = t < T.fade ? 1 : 1 - ease((t - T.fade) / 400);
+        cards.forEach((c, i) => traceOutline(c.quad, clamp01((t - T.outline - i * traceGap) / traceEach), unit));
+        ctx.globalAlpha = 1;
+        if (t < T.read) showCaption(3, "Find each card's four corners");
+        else if (t < T.fade) showCaption(4, "Flatten each card and read it");
+        else showCaption(0, "");
+        while (popped < n && t >= T.read + popped * popGap) popCard(cards[popped++]);
+        if (t >= T.fade) for (const d of $("overlay").children) d.style.opacity = "0";
+      }
+      if (t < T.end) anim.raf = requestAnimationFrame(frame);
+      else stopAnimation();
+    }
+    anim = { raf: requestAnimationFrame(frame) };
+  }
+
+  function stopAnimation() {
+    if (!anim) return;
+    cancelAnimationFrame(anim.raf);
+    anim = null;
+    $("overlay").innerHTML = "";
+    showCaption(0, "");
+    ctx.globalAlpha = 1;
+    $("replay").hidden = !state.cards.length;
+    draw();
+  }
+
+  $("replay").addEventListener("click", (e) => { e.stopPropagation(); animateDetection(); });
 
   // ------------------------------------------------------------- processing
   let worker = null;
@@ -271,6 +445,8 @@
     $("start").hidden = true;
     $("result").hidden = false;
     $("again").hidden = false;
+    stopAnimation();
+    $("replay").hidden = true;
     state.cards = []; state.sets = []; state.selected = null; state.revealed = false; state.image = null;
     $("summary").textContent = "";
     $("sets").innerHTML = ""; $("cards").innerHTML = "";
@@ -307,6 +483,8 @@
       state.revealed = false; // say how many sets there are, but don't show them until asked
       state.selected = 0;     // once shown, the first set is highlighted
       render();
+      $("replay").hidden = !cards.length;
+      if (cards.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) animateDetection();
     } catch (err) {
       $("summary").innerHTML = "Could not read that photo<small>" + String(err.message || err) + "</small>";
     } finally {

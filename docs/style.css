@@ -339,3 +339,34 @@ blockquote {
   color: var(--accent); font-size: 0.8125rem; font-weight: 500;
 }
 .hide-link:hover { text-decoration: underline; }
+
+/* ---------------------------------------------- detection animation */
+#overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pop {
+  position: absolute; left: 0; top: 0;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  transition: opacity 0.35s ease;
+}
+.pop svg.card { width: 100%; height: 100%; }
+@keyframes pop-in {
+  0%   { scale: 0.2; opacity: 0; }
+  60%  { scale: 1.12; opacity: 1; }
+  100% { scale: 1; opacity: 1; }
+}
+.pop { animation: pop-in 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+#caption {
+  position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px);
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(13, 17, 23, 0.78); color: #fff;
+  font-size: 0.8125rem; font-weight: 600; pointer-events: none;
+}
+#caption .n { color: #8cc4ff; margin-right: 6px; }
+.replay {
+  position: absolute; right: 8px; top: 8px;
+  min-height: 30px; padding: 0 10px; gap: 6px;
+  font-size: 0.75rem; font-weight: 600;
+  background: rgba(13, 17, 23, 0.6); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.replay:hover { border-color: rgba(255, 255, 255, 0.7); }
+.replay svg { width: 13px; height: 13px; fill: currentColor; }
