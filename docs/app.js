@@ -11,7 +11,8 @@
   const SHOW_MAX = 1600;   // longest side of the photo as displayed
   const FULL_MAX = 4096;   // longest side handed to the detector (canvas size limits on phones)
 
-  const state = { cards: [], sets: [], selected: null, image: null };
+  // revealed: whether the sets are shown, or only how many there are
+  const state = { cards: [], sets: [], selected: null, revealed: false, image: null };
 
   // ---------------------------------------------------------- card drawings
   /** Outline of a squiggle in a 40 x 80 box (same curve as tests/make_assets.py). */
@@ -74,7 +75,7 @@
     ctx.putImageData(state.image, 0, 0);
     ctx.lineJoin = "round";
 
-    if (state.selected !== null && state.sets[state.selected]) {
+    if (state.revealed && state.selected !== null && state.sets[state.selected]) {
       // spotlight one set: dim everything except its three cards
       const triple = state.sets[state.selected];
       ctx.save();
@@ -119,14 +120,28 @@
       summary.innerHTML = `${plural(state.sets.length, "set")} among ${plural(state.cards.length, "card")}`;
     }
     const tip = $("sets-box").querySelector("small");
-    tip.textContent = state.sets.length > 1 ? "Tap one to show it on the photo" : "Shown on the photo";
+    tip.textContent = !state.revealed ? (state.sets.length > 1 ? "Can you find them?" : "Can you find it?")
+      : state.sets.length > 1 ? "Tap one to show it on the photo" : "Shown on the photo";
+    $("hide-sets").hidden = !state.revealed;
     $("sets-box").hidden = !state.sets.length;
     $("cards-box").hidden = !state.cards.length;
     $("set-count").textContent = state.sets.length;
     $("card-count").textContent = state.cards.length;
 
     sets.innerHTML = "";
-    state.sets.forEach((triple, n) => {
+    if (!state.revealed && state.sets.length) {
+      const b = document.createElement("button");
+      b.className = "reveal";
+      b.textContent = state.sets.length > 1 ? `Show the ${state.sets.length} sets` : "Show the set";
+      b.addEventListener("click", () => {
+        state.revealed = true;
+        state.selected = 0;
+        render();
+        $("stage").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+      sets.appendChild(b);
+    }
+    if (state.revealed) state.sets.forEach((triple, n) => {
       const b = document.createElement("button");
       b.className = "set";
       b.setAttribute("aria-pressed", String(state.selected === n));
@@ -180,6 +195,8 @@
     editor.close();
   });
   editor.addEventListener("close", () => { state.selected = 0; render(); });
+
+  $("hide-sets").addEventListener("click", () => { state.revealed = false; render(); });
 
   // tapping a card on the photo opens it too
   photo.addEventListener("click", (e) => {
@@ -254,7 +271,7 @@
     $("start").hidden = true;
     $("result").hidden = false;
     $("again").hidden = false;
-    state.cards = []; state.sets = []; state.selected = null; state.image = null;
+    state.cards = []; state.sets = []; state.selected = null; state.revealed = false; state.image = null;
     $("summary").textContent = "";
     $("sets").innerHTML = ""; $("cards").innerHTML = "";
     $("sets-box").hidden = true; $("cards-box").hidden = true;
@@ -287,7 +304,8 @@
       for (const card of cards) card.quad = card.quad.map((p) => [p[0] * k, p[1] * k]);
       big.width = big.height = 0;      // release the memory promptly
       state.cards = cards;
-      state.selected = 0;     // highlight the first set straight away (if there is one)
+      state.revealed = false; // say how many sets there are, but don't show them until asked
+      state.selected = 0;     // once shown, the first set is highlighted
       render();
     } catch (err) {
       $("summary").innerHTML = "Could not read that photo<small>" + String(err.message || err) + "</small>";

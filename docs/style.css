@@ -330,3 +330,12 @@ blockquote {
   font-family: var(--mono); font-size: 0.8125rem; line-height: 1.55; color: var(--text);
 }
 .q ol.history { padding-left: 1.3em; }
+
+/* sets are hidden until asked for */
+.reveal { width: 100%; background: var(--bg); border-style: dashed; color: var(--accent); }
+.reveal:hover { border-color: var(--accent); }
+.hide-link {
+  margin-left: auto; min-height: 0; padding: 2px 4px; border: 0; background: none;
+  color: var(--accent); font-size: 0.8125rem; font-weight: 500;
+}
+.hide-link:hover { text-decoration: underline; }
