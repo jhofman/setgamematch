@@ -226,8 +226,10 @@
 
   // ------------------------------------------------------ detection animation
   // A short replay of what the detector did, drawn on the photo itself:
-  // weakest colour channel -> threshold -> card outlines -> what it read.
+  // weakest colour channel -> threshold -> card outlines -> each attribute,
+  // with a panel under the photo showing the rule used at each step.
   let anim = null;
+  const RULES = SV.RULES || null;
 
   function weakestAndThreshold(image) {
     const { data, width, height } = image;
@@ -264,8 +266,7 @@
       c.getContext("2d").putImageData(img, 0, 0);
       return c;
     };
-    const photoCanvas = toCanvas(image);
-    return { photo: photoCanvas, grey: toCanvas(grey), bw: toCanvas(bw) };
+    return { photo: toCanvas(image), grey: toCanvas(grey), bw: toCanvas(bw), hist, threshold: best };
   }
 
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -277,14 +278,6 @@
     const k = Math.min(r.width / photo.width, r.height / photo.height);
     const ox = r.left - st.left + (r.width - photo.width * k) / 2, oy = r.top - st.top + (r.height - photo.height * k) / 2;
     return (p) => [ox + p[0] * k, oy + p[1] * k];
-  }
-
-  function showCaption(n, text) {
-    const c = $("caption");
-    if (!text) { c.hidden = true; return; }
-    c.hidden = false;
-    const html = `<span class="n">${n}</span>${text}`;
-    if (c.innerHTML !== html) c.innerHTML = html;
   }
 
   function popCard(card) {
@@ -304,7 +297,7 @@
     $("overlay").appendChild(d);
   }
 
-  /** Draw card i's outline, traced a fraction f of the way round, with corners once complete. */
+  /** Card i's outline, traced a fraction f of the way round, with its corners once complete. */
   function traceOutline(quad, f, unit) {
     const sides = [0, 1, 2, 3].map((k) => Math.hypot(quad[(k + 1) % 4][0] - quad[k][0], quad[(k + 1) % 4][1] - quad[k][1]));
     let left = f * sides.reduce((a, b) => a + b, 0);
@@ -330,16 +323,38 @@
     }
   }
 
-  /** Outline of each symbol on a card, mapped from the flattened card back into the photo. */
-  function symbolOutlines(card) {
-    if (!SV.cardToPhoto) return [];     // an older detector script still cached: skip the boxes
-    return (card.symbols || []).map((sy) => [
-      SV.cardToPhoto(card.quad, sy.x, sy.y), SV.cardToPhoto(card.quad, sy.x + sy.w, sy.y),
-      SV.cardToPhoto(card.quad, sy.x + sy.w, sy.y + sy.h), SV.cardToPhoto(card.quad, sy.x, sy.y + sy.h)]);
+  /** A box (in flattened-card coordinates) mapped back into the photo. */
+  function cardBox(card, x, y, w, h) {
+    return [SV.cardToPhoto(card.quad, x, y), SV.cardToPhoto(card.quad, x + w, y),
+      SV.cardToPhoto(card.quad, x + w, y + h), SV.cardToPhoto(card.quad, x, y + h)];
   }
 
-  /** The little badge shown on a card while one attribute is being read. */
-  function badgeMarkup(card, step) {
+  /** Each symbol's box, and the inner region whose ink decides the shading. */
+  function symbolOutlines(card) {
+    if (!SV.cardToPhoto) return [];     // an older detector script still cached: skip the boxes
+    return (card.symbols || []).map((sy) => {
+      const r = Math.max(2, Math.round(0.25 * sy.w));     // the same shrink the detector uses
+      return {
+        box: cardBox(card, sy.x, sy.y, sy.w, sy.h),
+        core: cardBox(card, sy.x + r, sy.y + r, Math.max(1, sy.w - 2 * r), Math.max(1, sy.h - 2 * r)),
+      };
+    });
+  }
+
+  function strokePoly(poly, grow) {
+    const cx = poly.reduce((s, p) => s + p[0], 0) / 4, cy = poly.reduce((s, p) => s + p[1], 0) / 4;
+    ctx.beginPath();
+    poly.forEach((p, k) => {
+      const x = cx + (p[0] - cx) * grow, y = cy + (p[1] - cy) * grow;
+      if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+  }
+
+  // ---- badges: one per card, gaining a piece at each attribute step
+  const ATTRS = ["number", "color", "shading", "shape"];
+
+  function badgePiece(card, step) {
     const ink = INK[card.color];
     if (step === "number") return `<b>${card.number}</b>`;
     if (step === "color") return `<i class="swatch-dot" style="background:${ink}"></i>`;
@@ -347,27 +362,155 @@
       const fill = card.shading === "solid" ? ink : card.shading === "striped" ? `url(#stripe-${card.color})` : "#fff";
       return `<svg viewBox="0 0 22 22"><rect x="2" y="2" width="18" height="18" rx="4" fill="${fill}" stroke="${ink}" stroke-width="2.5"/></svg>`;
     }
-    // shape: the outline alone, in the card's colour
     const shape = symbolMarkup({ color: card.color, shading: "open", shape: card.shape });
     return `<svg viewBox="-2 -2 44 84" class="tall">${shape}</svg>`;
   }
 
-  function placeBadge(card, step) {
+  function makeBadge(card) {
     const map = photoToStage();
     const q = card.quad.map(map);
-    // sit on the middle of the card's top edge, so the symbols stay in view
+    // sit just above the middle of the card's top edge, so the symbols stay in view
     let top = 0;
     for (let k = 1; k < 4; k++) {
-      const a = q[k], b = q[(k + 1) % 4], c = q[top], d2 = q[(top + 1) % 4];
-      if (a[1] + b[1] < c[1] + d2[1]) top = k;
+      if (q[k][1] + q[(k + 1) % 4][1] < q[top][1] + q[(top + 1) % 4][1]) top = k;
     }
-    const cx = (q[top][0] + q[(top + 1) % 4][0]) / 2, cy = (q[top][1] + q[(top + 1) % 4][1]) / 2;
     const d = document.createElement("div");
-    d.className = "badge badge-" + step;
-    d.style.left = cx + "px";
-    d.style.top = cy + "px";
-    d.innerHTML = badgeMarkup(card, step);
+    d.className = "badge";
+    d.style.left = (q[top][0] + q[(top + 1) % 4][0]) / 2 + "px";
+    d.style.top = (q[top][1] + q[(top + 1) % 4][1]) / 2 + "px";
     $("overlay").appendChild(d);
+    return d;
+  }
+
+  function addBadgePiece(badge, card, step) {
+    const span = document.createElement("span");
+    span.className = "piece";
+    span.innerHTML = badgePiece(card, step);
+    badge.appendChild(span);
+  }
+
+  // ---- the rule panel under the photo
+  const svgNS = "http://www.w3.org/2000/svg";
+  function svgEl(name, attrs, parent) {
+    const e = document.createElementNS(svgNS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function svgText(parent, x, y, str, attrs) {
+    const t = svgEl("text", Object.assign({ x, y, class: "rule-label" }, attrs || {}), parent);
+    t.textContent = str;
+    return t;
+  }
+  /** A marker that pops in after `delay` ms: one per card. */
+  function marker(parent, x, y, color, delay) {
+    const c = svgEl("circle", { cx: x, cy: y, r: 4.5, fill: color, class: "rule-dot" }, parent);
+    c.style.animationDelay = delay + "ms";
+    c.style.transformOrigin = `${x}px ${y}px`;
+    return c;
+  }
+
+  function drawRule(step, ctxInfo) {
+    const panel = $("rule"), chart = $("rule-chart");
+    $("rule-caption").innerHTML = step.text ? `<span class="n">${step.n}</span>${step.text}` : "";
+    chart.innerHTML = "";
+    const W = Math.max(260, chart.clientWidth || panel.clientWidth - 24), H = 58;
+    chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    chart.setAttribute("height", H);
+    const { cards, stagger, hist, threshold } = ctxInfo;
+    const L = 8, R = W - 8;
+    const show = (on) => { chart.style.display = on ? "" : "none"; };
+
+    if (step.key === "bw" && hist) {
+      // brightness histogram of the weakest channel, and the cut-off
+      show(true);
+      let max = 0;
+      for (let v = 0; v < 256; v++) max = Math.max(max, hist[v]);
+      const sx = (v) => L + v / 255 * (R - L), base = 40;
+      let d = `M${sx(0)},${base}`;
+      for (let v = 0; v < 256; v++) d += `L${sx(v).toFixed(1)},${(base - Math.sqrt(hist[v] / max) * 34).toFixed(1)}`;
+      d += `L${sx(255)},${base}Z`;
+      svgEl("path", { d, class: "rule-hist" }, chart);
+      svgEl("line", { x1: sx(threshold), x2: sx(threshold), y1: 2, y2: base, class: "rule-cut" }, chart);
+      svgText(chart, sx(threshold) - 6, 54, "table", { "text-anchor": "end" });
+      svgText(chart, sx(threshold) + 6, 54, "cards", {});
+      svgText(chart, L, 54, "dark", {});
+      svgText(chart, R, 54, "bright", { "text-anchor": "end" });
+      return;
+    }
+    if (!RULES || !ATTRS.includes(step.key)) { show(false); return; }
+    show(true);
+
+    if (step.key === "number") {
+      // the three slot layouts, with how many cards matched each
+      const counts = [1, 2, 3].map((k) => cards.filter((c) => c.number === k).length);
+      const cw = 54, ch = 34, gap = (R - L - 3 * cw) / 2;
+      [1, 2, 3].forEach((k, j) => {
+        const x0 = L + j * (cw + gap), y0 = 2;
+        svgEl("rect", { x: x0, y: y0, width: cw, height: ch, rx: 4, class: "rule-card" }, chart);
+        const slots = k === 1 ? [0] : k === 2 ? [-0.5, 0.5] : [-1, 0, 1];
+        for (const sl of slots) {
+          const cx = x0 + cw / 2 + sl * RULES.pitch * cw;
+          svgEl("rect", { x: cx - 4, y: y0 + 6, width: 8, height: ch - 12, rx: 4, class: "rule-sym" }, chart);
+        }
+        const t = svgText(chart, x0 + cw / 2, 52, `${counts[j]} card${counts[j] === 1 ? "" : "s"}`, { "text-anchor": "middle", class: "rule-label strong" });
+        t.classList.add("rule-fade");
+        t.style.animationDelay = Math.min(600, stagger * cards.length) + "ms";
+      });
+      return;
+    }
+
+    if (step.key === "color") {
+      // the hue wheel, unrolled, with the three ranges and each card's hue
+      const sx = (h) => L + h / 360 * (R - L);
+      const grad = svgEl("linearGradient", { id: "hue-grad" }, svgEl("defs", {}, chart));
+      for (let h = 0; h <= 360; h += 30) svgEl("stop", { offset: h / 360, "stop-color": `hsl(${h} 75% 52%)` }, grad);
+      svgEl("rect", { x: L, y: 16, width: R - L, height: 9, rx: 4.5, fill: "url(#hue-grad)" }, chart);
+      const r = RULES.hue;
+      for (const v of [r.redBelow, r.greenBelow, r.redFrom]) svgEl("line", { x1: sx(v), x2: sx(v), y1: 12, y2: 29, class: "rule-cut" }, chart);
+      svgText(chart, sx((r.redBelow + r.greenBelow) / 2), 44, "green", { "text-anchor": "middle" });
+      svgText(chart, sx((r.greenBelow + r.redFrom) / 2), 44, "purple", { "text-anchor": "middle" });
+      svgText(chart, sx(r.redBelow / 2), 44, "red", { "text-anchor": "middle" });
+      svgText(chart, sx((r.redFrom + 360) / 2), 44, "red", { "text-anchor": "middle" });
+      svgText(chart, L, 56, "hue 0°", {});
+      svgText(chart, R, 56, "360°", { "text-anchor": "end" });
+      cards.forEach((c, i) => marker(chart, sx(c.features.hue), 7, INK[c.color], i * stagger));
+      return;
+    }
+
+    if (step.key === "shading") {
+      // ink inside the symbol, as a share of the ink on its outline
+      const sx = (v) => L + Math.min(Math.max(v, 0), 1.05) / 1.05 * (R - L);
+      const r = RULES.fill;
+      const zones = [[0, r.openBelow, "open"], [r.openBelow, r.solidFrom, "striped"], [r.solidFrom, 1.05, "solid"]];
+      zones.forEach(([a, b, name], j) => {
+        svgEl("rect", { x: sx(a), y: 16, width: sx(b) - sx(a), height: 9, class: j % 2 ? "rule-zone alt" : "rule-zone" }, chart);
+        svgText(chart, (sx(a) + sx(b)) / 2, 44, name, { "text-anchor": "middle" });
+      });
+      for (const v of [r.openBelow, r.solidFrom]) svgEl("line", { x1: sx(v), x2: sx(v), y1: 12, y2: 29, class: "rule-cut" }, chart);
+      svgText(chart, L, 56, "ink inside: 0", {});
+      svgText(chart, R, 56, "all", { "text-anchor": "end" });
+      cards.forEach((c, i) => marker(chart, sx(c.features.fill), 7, INK[c.color], i * stagger));
+      return;
+    }
+
+    if (step.key === "shape") {
+      // extent (how much of its box the symbol fills) against solidity
+      const ex = [0.45, 0.97], so = [0.8, 1.0];
+      const sx = (v) => L + 52 + (v - ex[0]) / (ex[1] - ex[0]) * (R - L - 60);
+      const sy = (v) => 4 + (so[1] - v) / (so[1] - so[0]) * 40;
+      svgEl("rect", { x: sx(ex[0]), y: 2, width: sx(ex[1]) - sx(ex[0]), height: 44, rx: 4, class: "rule-zone" }, chart);
+      svgText(chart, L, 16, "solid-", {});
+      svgText(chart, L, 27, "ity", {});
+      svgText(chart, (sx(ex[0]) + sx(ex[1])) / 2, 57, "extent: share of its box filled", { "text-anchor": "middle" });
+      for (const name of SV.SHAPES) {
+        const [e, sol] = RULES.shapes[name];
+        // name each cluster just to the side of where its cards land
+        const side = name === "oval" ? -10 : 10;
+        svgText(chart, sx(e) + side, sy(sol) + 4, name, { "text-anchor": side < 0 ? "end" : "start", class: "rule-label strong" });
+      }
+      cards.forEach((c, i) => marker(chart, sx(c.features.extent), sy(c.features.solidity), INK[c.color], i * stagger));
+    }
   }
 
   function animateDetection() {
@@ -375,19 +518,18 @@
     if (!state.image || !state.cards.length) return;
     const layers = weakestAndThreshold(state.image);
     const cards = state.cards.slice(), n = cards.length;
-    const boxes = cards.map(symbolOutlines);
+    const outlines = cards.map(symbolOutlines);
     const unit = Math.max(photo.width, photo.height) / 1000;
     const stagger = Math.min(90, 700 / n);      // delay between cards within a step
 
-    // the steps, in order, with how long each lasts (ms)
     const STEPS = [
-      { key: "grey", ms: 900, n: 1, text: "Cards are bright in every colour channel" },
-      { key: "bw", ms: 700, n: 2, text: "Keep only the whitest parts" },
+      { key: "grey", ms: 1000, n: 1, text: "Cards are bright in every colour channel" },
+      { key: "bw", ms: 1300, n: 2, text: "Keep only what's brighter than the cut-off" },
       { key: "outline", ms: 1300, n: 3, text: "Find each card's four corners" },
-      { key: "number", ms: 1300, n: 4, text: "Number: where the symbols sit" },
-      { key: "color", ms: 1200, n: 5, text: "Colour: the hue of the ink" },
-      { key: "shading", ms: 1200, n: 6, text: "Shading: how much ink is inside" },
-      { key: "shape", ms: 1200, n: 7, text: "Shape: how the symbol fills its box" },
+      { key: "number", ms: 1500, n: 4, text: "Number: which slots the symbols sit in" },
+      { key: "color", ms: 1600, n: 5, text: "Colour: where the ink's hue falls" },
+      { key: "shading", ms: 1600, n: 6, text: "Shading: how much ink is inside (dashed)" },
+      { key: "shape", ms: 1600, n: 7, text: "Shape: how it fills its box and outline" },
       { key: "read", ms: 1300 + stagger * n, n: 8, text: "Put it together" },
       { key: "fade", ms: 450, n: 0, text: "" },
     ];
@@ -396,10 +538,13 @@
     const end = t0;
     const at = (key) => STEPS.find((st) => st.key === key).start;
     const traceEach = Math.min(380, 2400 / n), traceGap = (1100 - traceEach) / Math.max(1, n - 1);
+    const info = { cards, stagger, hist: layers.hist, threshold: layers.threshold };
 
     let current = null, shown = 0;
+    const badges = [];
     $("overlay").innerHTML = "";
     $("replay").hidden = true;
+    $("rule").hidden = false;
     const start = performance.now();
 
     function frame(now) {
@@ -407,19 +552,18 @@
       const step = STEPS.find((st) => t >= st.start && t < st.start + st.ms) || STEPS[STEPS.length - 1];
       const local = t - step.start;
       if (step !== current) {
-        // a new step: clear the previous step's badges
         current = step;
         shown = 0;
-        $("overlay").innerHTML = "";
+        if (step.key === "read") { $("overlay").innerHTML = ""; badges.length = 0; }
+        if (step.key !== "fade") drawRule(step, info);    // keep the last caption while fading
       }
-      showCaption(step.n, step.text);
 
       ctx.globalAlpha = 1;
       ctx.drawImage(layers.photo, 0, 0);
       if (step.key === "grey" || step.key === "bw") {
         ctx.globalAlpha = ease((t - 250) / 550);
         ctx.drawImage(layers.grey, 0, 0);
-        ctx.globalAlpha = ease((t - at("bw")) / 300);
+        ctx.globalAlpha = ease((t - at("bw") - 300) / 400);
         ctx.drawImage(layers.bw, 0, 0);
       } else {
         // the photo comes back, dimmed, and stays dimmed until the end
@@ -432,40 +576,48 @@
         ctx.globalAlpha = 1 - fading;
         cards.forEach((c, i) => traceOutline(c.quad, clamp01((t - at("outline") - i * traceGap) / traceEach), unit));
 
-        // symbol boxes from the number step on: white while counting, then the ink colour
-        if (t >= at("number")) {
+        // symbol boxes from the number step on: white while counting, then the ink colour;
+        // during the shading step, the inner region that is measured, dashed
+        if (t >= at("number") && t < at("read") + 400) {
           cards.forEach((c, i) => {
             const grow = clamp01((t - at("number") - i * stagger) / 250);
             if (!grow) return;
-            ctx.lineWidth = 2.5 * unit;
-            ctx.strokeStyle = t >= at("color") + i * stagger ? INK[c.color] : "#ffffff";
-            for (const box of boxes[i]) {
-              const cx = box.reduce((s, p) => s + p[0], 0) / 4, cy = box.reduce((s, p) => s + p[1], 0) / 4;
-              ctx.beginPath();
-              box.forEach((p, k) => {
-                const x = cx + (p[0] - cx) * grow, y = cy + (p[1] - cy) * grow;
-                if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-              });
-              ctx.closePath();
-              if (t >= at("color") + i * stagger) {
+            const coloured = t >= at("color") + i * stagger;
+            for (const o of outlines[i]) {
+              strokePoly(o.box, grow);
+              if (coloured) {
                 ctx.save();
-                ctx.globalAlpha *= 0.22;
+                ctx.globalAlpha *= 0.2;
                 ctx.fillStyle = INK[c.color];
                 ctx.fill();
                 ctx.restore();
               }
+              ctx.lineWidth = 2.5 * unit;
+              ctx.strokeStyle = coloured ? INK[c.color] : "#ffffff";
               ctx.stroke();
+              if (step.key === "shading" && local >= i * stagger) {
+                strokePoly(o.core, clamp01((local - i * stagger) / 250));
+                ctx.save();
+                ctx.setLineDash([4 * unit, 3 * unit]);
+                ctx.lineWidth = 2 * unit;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
+                ctx.restore();
+              }
             }
           });
         }
         ctx.globalAlpha = 1;
 
-        // one badge (or, at the end, one card drawing) per card, popping in turn
-        if (["number", "color", "shading", "shape", "read"].includes(step.key)) {
+        // badges gain a piece per attribute step; at the end, the card drawings pop up
+        if (ATTRS.includes(step.key)) {
           while (shown < n && local >= shown * stagger) {
-            if (step.key === "read") popCard(cards[shown]); else placeBadge(cards[shown], step.key);
+            if (!badges[shown]) badges[shown] = makeBadge(cards[shown]);
+            addBadgePiece(badges[shown], cards[shown], step.key);
             shown++;
           }
+        } else if (step.key === "read") {
+          while (shown < n && local >= shown * stagger) popCard(cards[shown++]);
         }
         if (step.key === "fade") for (const d of $("overlay").children) d.style.opacity = "0";
       }
@@ -480,13 +632,14 @@
     cancelAnimationFrame(anim.raf);
     anim = null;
     $("overlay").innerHTML = "";
-    showCaption(0, "");
+    $("rule").hidden = true;
     ctx.globalAlpha = 1;
     $("replay").hidden = !state.cards.length;
     draw();
   }
 
   $("replay").addEventListener("click", (e) => { e.stopPropagation(); animateDetection(); });
+  $("rule").addEventListener("click", () => stopAnimation());
 
   // ------------------------------------------------------------- processing
   let worker = null;

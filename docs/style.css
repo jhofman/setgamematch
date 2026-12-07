@@ -355,13 +355,6 @@ blockquote {
   100% { scale: 1; opacity: 1; }
 }
 .pop { animation: pop-in 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
-#caption {
-  position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px);
-  padding: 5px 10px; border-radius: 999px;
-  background: rgba(13, 17, 23, 0.78); color: #fff;
-  font-size: 0.8125rem; font-weight: 600; pointer-events: none;
-}
-#caption .n { color: #8cc4ff; margin-right: 6px; }
 .replay {
   position: absolute; right: 8px; top: 8px;
   min-height: 30px; padding: 0 10px; gap: 6px;
@@ -373,14 +366,39 @@ blockquote {
 
 .badge {
   position: absolute; translate: -50% calc(-100% - 3px);
-  display: flex; align-items: center; justify-content: center;
-  min-width: 26px; height: 26px; padding: 0 5px;
+  display: flex; align-items: center; gap: 3px;
+  height: 24px; padding: 0 5px;
   border-radius: 999px; background: #fff; color: #1f2328;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  transform-origin: 50% 100%;
-  animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both;
+  transition: opacity 0.35s ease;
 }
-.badge b { font-size: 15px; line-height: 1; }
-.badge svg { width: 16px; height: 16px; display: block; }
-.badge svg.tall { width: 10px; height: 18px; }
-.swatch-dot { width: 15px; height: 15px; border-radius: 50%; display: block; }
+.badge .piece { display: flex; align-items: center; justify-content: center; min-width: 14px; animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.badge b { font-size: 14px; line-height: 1; }
+.badge svg { width: 14px; height: 14px; display: block; }
+.badge svg.tall { width: 9px; height: 16px; }
+.swatch-dot { width: 13px; height: 13px; border-radius: 50%; display: block; }
+
+/* the rule panel under the photo, during the animation */
+.rule {
+  margin-top: 8px; padding: 8px 12px 6px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2);
+  cursor: pointer;
+}
+.rule-caption { font-size: 0.875rem; font-weight: 600; min-height: 1.4em; }
+.rule-caption .n {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; margin-right: 6px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); font-size: 0.6875rem; font-weight: 700;
+}
+.rule-chart { display: block; margin-top: 4px; overflow: visible; }
+.rule-label { font-size: 10px; fill: var(--text-2); font-family: var(--font); }
+.rule-label.strong { fill: var(--text); font-weight: 600; }
+.rule-cut { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.rule-hist { fill: var(--text-3); opacity: 0.6; }
+.rule-zone { fill: var(--bg-3); }
+.rule-zone.alt { fill: var(--border); }
+.rule-card { fill: #fff; stroke: var(--border-hover); }
+.rule-sym { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.rule-dot { stroke: var(--bg-2); stroke-width: 1.5; animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.rule-fade { animation: fade-in 0.4s ease both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

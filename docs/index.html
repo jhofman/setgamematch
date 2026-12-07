@@ -77,11 +77,14 @@
         <canvas id="photo"></canvas>
         <div id="busy" hidden><span class="spinner"></span>Looking for cards…</div>
         <div id="overlay" aria-hidden="true"></div>
-        <div id="caption" aria-live="polite" hidden></div>
         <button id="replay" class="replay" type="button" hidden aria-label="Replay how it found the cards">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7.75.75 0 1 1 1.4.5A4 4 0 1 0 8 4h-.8l1.3 1.3a.75.75 0 0 1-1 1L4.9 3.7a.75.75 0 0 1 0-1L7.5.1a.75.75 0 0 1 1 1L7.2 2.5H8Z"/></svg>
           How it found them
         </button>
+      </div>
+      <div id="rule" class="rule" hidden title="Tap to skip">
+        <div id="rule-caption" class="rule-caption" aria-live="polite"></div>
+        <svg id="rule-chart" class="rule-chart" width="100%" aria-hidden="true"></svg>
       </div>
       <p id="summary" role="status"></p>
       <section class="box" id="sets-box" hidden>

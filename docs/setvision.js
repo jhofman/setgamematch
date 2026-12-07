@@ -761,21 +761,33 @@
     return { hue, fill, solidity, extent, stripe };
   }
 
+  // The cut-offs that turn measurements into attributes (the same numbers as
+  // in setvision.py). Exported too, so the app's animation can draw them.
+  const RULES = {
+    hue: { redBelow: 55, greenBelow: 195, redFrom: 330 },
+    fill: { openBelow: 0.10, faintBelow: 0.20, faintStripeBelow: 0.36, solidFrom: 0.84 },
+    // typical [extent, solidity] of each shape
+    shapes: { diamond: [0.55, 0.965], oval: [0.885, 0.987], squiggle: [0.745, 0.86] },
+    pitch: 0.283,
+  };
+
   function classifyColor(hue) {
-    if (hue < 55 || hue >= 330) return "red";
-    if (hue < 195) return "green";
+    const r = RULES.hue;
+    if (hue < r.redBelow || hue >= r.redFrom) return "red";
+    if (hue < r.greenBelow) return "green";
     return "purple";
   }
 
   function classifyShading(fill, stripe) {
-    if (fill < 0.10) return "open";
+    const r = RULES.fill;
+    if (fill < r.openBelow) return "open";
     // a little ink inside but no rhythm to it: glare or noise on an open symbol
-    if (fill < 0.20 && stripe < 0.36) return "open";
-    if (fill < 0.84) return "striped";
+    if (fill < r.faintBelow && stripe < r.faintStripeBelow) return "open";
+    if (fill < r.solidFrom) return "striped";
     return "solid";
   }
 
-  const SHAPE_PROTOTYPES = { diamond: [0.55, 0.965], oval: [0.885, 0.987], squiggle: [0.745, 0.86] };
+  const SHAPE_PROTOTYPES = RULES.shapes;
   const SHAPE_SCALE = [0.07, 0.05];
 
   function shapeD(name, solidity, extent) {
@@ -797,7 +809,7 @@
 
   // Symbols sit in fixed slots: one in the middle, two either side of the
   // middle, or three a full pitch apart (PITCH = slot spacing / card length).
-  const PITCH = 0.283;
+  const PITCH = RULES.pitch;
 
   /**
    * The number on the card judged by where the symbols are, which still works
@@ -957,5 +969,5 @@
     return [(M[0] * u + M[1] * v + M[2]) / den, (M[3] * u + M[4] * v + M[5]) / den];
   }
 
-  return { NUMBERS, COLORS, SHADINGS, SHAPES, WORK_MAX, detectCards, findSets, cardName, cardCode, shrink, cardToPhoto };
+  return { NUMBERS, COLORS, SHADINGS, SHAPES, WORK_MAX, detectCards, findSets, cardName, cardCode, shrink, cardToPhoto, RULES, CARD_W, CARD_H };
 });
