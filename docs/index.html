@@ -31,6 +31,7 @@
       <pattern id="stripe-red" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#e5352b"/></pattern>
       <pattern id="stripe-green" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#1a9e4b"/></pattern>
       <pattern id="stripe-purple" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#6a3fa0"/></pattern>
+      <pattern id="stripe-grey" width="4" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="1.7" fill="#57606a"/></pattern>
     </defs>
   </svg>
 
@@ -82,6 +83,10 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7.75.75 0 1 1 1.4.5A4 4 0 1 0 8 4h-.8l1.3 1.3a.75.75 0 0 1-1 1L4.9 3.7a.75.75 0 0 1 0-1L7.5.1a.75.75 0 0 1 1 1L7.2 2.5H8Z"/></svg>
           Show the steps
         </button>
+        <button id="show-drawing" class="replay drawing-toggle" type="button" hidden aria-pressed="true">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3C4.4 3 1.6 5.4.5 8c1.1 2.6 3.9 5 7.5 5s6.4-2.4 7.5-5C14.4 5.4 11.6 3 8 3Zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4ZM8 6.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z"/></svg>
+          <span>Hide drawing</span>
+        </button>
       </div>
       <div id="rule" class="rule" hidden>
         <div id="rule-caption" class="rule-caption" aria-live="polite"></div>
@@ -99,10 +104,6 @@
       <section class="box" id="sets-box" hidden>
         <div class="box-head"><h2>Sets <span class="counter" id="set-count"></span></h2><small>Tap one to show it on the photo</small><button id="hide-sets" class="hide-link" type="button" hidden>Hide</button></div>
         <div id="sets"></div>
-      </section>
-      <section class="box" id="cards-box" hidden>
-        <div class="box-head"><h2>Cards <span class="counter" id="card-count"></span></h2><small>Tap one to correct it</small></div>
-        <div id="cards"></div>
       </section>
       <p class="more"><a href="how.html">How does it work?</a></p>
     </section>

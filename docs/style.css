@@ -223,8 +223,6 @@ button:focus-visible, .button:focus-within, .icon-btn:focus-visible, a:focus-vis
 }
 .set[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
-#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; padding: 10px; }
-.card-button { padding: 0; min-height: 0; border: 0; background: none; border-radius: 8px; }
 
 svg.card { display: block; width: 100%; height: auto; }
 svg.card .face { fill: #fff; stroke: var(--border); stroke-width: 1.5; }
@@ -342,19 +340,11 @@ blockquote {
 
 /* ---------------------------------------------- detection animation */
 #overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.pop {
-  position: absolute; left: 0; top: 0;
-  transform-origin: 50% 50%;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
-  transition: opacity 0.35s ease;
-}
-.pop svg.card { width: 100%; height: 100%; }
 @keyframes pop-in {
   0%   { scale: 0.2; opacity: 0; }
   60%  { scale: 1.12; opacity: 1; }
   100% { scale: 1; opacity: 1; }
 }
-.pop { animation: pop-in 0.32s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
 .replay {
   position: absolute; right: 8px; top: 8px;
   min-height: 30px; padding: 0 10px; gap: 6px;
@@ -363,6 +353,7 @@ blockquote {
 }
 .replay:hover { border-color: rgba(255, 255, 255, 0.7); }
 .replay svg { width: 13px; height: 13px; fill: currentColor; }
+.drawing-toggle { right: auto; left: 8px; }
 
 .badge {
   position: absolute; translate: -50% calc(-100% - 3px);
