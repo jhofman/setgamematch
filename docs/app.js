@@ -330,55 +330,146 @@
     }
   }
 
+  /** Outline of each symbol on a card, mapped from the flattened card back into the photo. */
+  function symbolOutlines(card) {
+    if (!SV.cardToPhoto) return [];     // an older detector script still cached: skip the boxes
+    return (card.symbols || []).map((sy) => [
+      SV.cardToPhoto(card.quad, sy.x, sy.y), SV.cardToPhoto(card.quad, sy.x + sy.w, sy.y),
+      SV.cardToPhoto(card.quad, sy.x + sy.w, sy.y + sy.h), SV.cardToPhoto(card.quad, sy.x, sy.y + sy.h)]);
+  }
+
+  /** The little badge shown on a card while one attribute is being read. */
+  function badgeMarkup(card, step) {
+    const ink = INK[card.color];
+    if (step === "number") return `<b>${card.number}</b>`;
+    if (step === "color") return `<i class="swatch-dot" style="background:${ink}"></i>`;
+    if (step === "shading") {
+      const fill = card.shading === "solid" ? ink : card.shading === "striped" ? `url(#stripe-${card.color})` : "#fff";
+      return `<svg viewBox="0 0 22 22"><rect x="2" y="2" width="18" height="18" rx="4" fill="${fill}" stroke="${ink}" stroke-width="2.5"/></svg>`;
+    }
+    // shape: the outline alone, in the card's colour
+    const shape = symbolMarkup({ color: card.color, shading: "open", shape: card.shape });
+    return `<svg viewBox="-2 -2 44 84" class="tall">${shape}</svg>`;
+  }
+
+  function placeBadge(card, step) {
+    const map = photoToStage();
+    const q = card.quad.map(map);
+    // sit on the middle of the card's top edge, so the symbols stay in view
+    let top = 0;
+    for (let k = 1; k < 4; k++) {
+      const a = q[k], b = q[(k + 1) % 4], c = q[top], d2 = q[(top + 1) % 4];
+      if (a[1] + b[1] < c[1] + d2[1]) top = k;
+    }
+    const cx = (q[top][0] + q[(top + 1) % 4][0]) / 2, cy = (q[top][1] + q[(top + 1) % 4][1]) / 2;
+    const d = document.createElement("div");
+    d.className = "badge badge-" + step;
+    d.style.left = cx + "px";
+    d.style.top = cy + "px";
+    d.innerHTML = badgeMarkup(card, step);
+    $("overlay").appendChild(d);
+  }
+
   function animateDetection() {
     stopAnimation();
     if (!state.image || !state.cards.length) return;
     const layers = weakestAndThreshold(state.image);
     const cards = state.cards.slice(), n = cards.length;
+    const boxes = cards.map(symbolOutlines);
     const unit = Math.max(photo.width, photo.height) / 1000;
-    // timeline, in milliseconds
-    const T = { grey: 300, bw: 1100, outline: 1700, read: 1700 + 1200 + 150, fade: 0, end: 0 };
-    const traceEach = Math.min(380, 1200 / n * 2), traceGap = (1200 - traceEach) / Math.max(1, n - 1);
-    const popGap = Math.min(160, 1100 / n);
-    T.fade = T.read + popGap * n + 700;
-    T.end = T.fade + 450;
-    let popped = 0;
+    const stagger = Math.min(90, 700 / n);      // delay between cards within a step
+
+    // the steps, in order, with how long each lasts (ms)
+    const STEPS = [
+      { key: "grey", ms: 900, n: 1, text: "Cards are bright in every colour channel" },
+      { key: "bw", ms: 700, n: 2, text: "Keep only the whitest parts" },
+      { key: "outline", ms: 1300, n: 3, text: "Find each card's four corners" },
+      { key: "number", ms: 1300, n: 4, text: "Number: where the symbols sit" },
+      { key: "color", ms: 1200, n: 5, text: "Colour: the hue of the ink" },
+      { key: "shading", ms: 1200, n: 6, text: "Shading: how much ink is inside" },
+      { key: "shape", ms: 1200, n: 7, text: "Shape: how the symbol fills its box" },
+      { key: "read", ms: 1300 + stagger * n, n: 8, text: "Put it together" },
+      { key: "fade", ms: 450, n: 0, text: "" },
+    ];
+    let t0 = 0;
+    for (const st of STEPS) { st.start = t0; t0 += st.ms; }
+    const end = t0;
+    const at = (key) => STEPS.find((st) => st.key === key).start;
+    const traceEach = Math.min(380, 2400 / n), traceGap = (1100 - traceEach) / Math.max(1, n - 1);
+
+    let current = null, shown = 0;
     $("overlay").innerHTML = "";
     $("replay").hidden = true;
     const start = performance.now();
 
     function frame(now) {
       const t = now - start;
+      const step = STEPS.find((st) => t >= st.start && t < st.start + st.ms) || STEPS[STEPS.length - 1];
+      const local = t - step.start;
+      if (step !== current) {
+        // a new step: clear the previous step's badges
+        current = step;
+        shown = 0;
+        $("overlay").innerHTML = "";
+      }
+      showCaption(step.n, step.text);
+
       ctx.globalAlpha = 1;
-      if (t < T.outline) {
-        // photo -> weakest channel -> black and white
-        ctx.drawImage(layers.photo, 0, 0);
-        ctx.globalAlpha = ease((t - T.grey) / 600);
+      ctx.drawImage(layers.photo, 0, 0);
+      if (step.key === "grey" || step.key === "bw") {
+        ctx.globalAlpha = ease((t - 250) / 550);
         ctx.drawImage(layers.grey, 0, 0);
-        ctx.globalAlpha = ease((t - T.bw) / 350);
+        ctx.globalAlpha = ease((t - at("bw")) / 300);
         ctx.drawImage(layers.bw, 0, 0);
-        ctx.globalAlpha = 1;
-        if (t < T.bw) showCaption(1, "Cards are bright in every colour channel");
-        else showCaption(2, "Keep only the whitest parts");
       } else {
-        // the photo comes back, dimmed, and each card is outlined in turn
-        ctx.drawImage(layers.photo, 0, 0);
-        ctx.globalAlpha = 1 - ease((t - T.outline) / 400);
+        // the photo comes back, dimmed, and stays dimmed until the end
+        ctx.globalAlpha = 1 - ease((t - at("outline")) / 400);
         ctx.drawImage(layers.bw, 0, 0);
-        const dim = t < T.fade ? 0.45 : 0.45 * (1 - ease((t - T.fade) / 400));
-        ctx.globalAlpha = dim;
+        const fading = step.key === "fade" ? ease(local / step.ms) : 0;
+        ctx.globalAlpha = 0.5 * (1 - fading);
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, photo.width, photo.height);
-        ctx.globalAlpha = t < T.fade ? 1 : 1 - ease((t - T.fade) / 400);
-        cards.forEach((c, i) => traceOutline(c.quad, clamp01((t - T.outline - i * traceGap) / traceEach), unit));
+        ctx.globalAlpha = 1 - fading;
+        cards.forEach((c, i) => traceOutline(c.quad, clamp01((t - at("outline") - i * traceGap) / traceEach), unit));
+
+        // symbol boxes from the number step on: white while counting, then the ink colour
+        if (t >= at("number")) {
+          cards.forEach((c, i) => {
+            const grow = clamp01((t - at("number") - i * stagger) / 250);
+            if (!grow) return;
+            ctx.lineWidth = 2.5 * unit;
+            ctx.strokeStyle = t >= at("color") + i * stagger ? INK[c.color] : "#ffffff";
+            for (const box of boxes[i]) {
+              const cx = box.reduce((s, p) => s + p[0], 0) / 4, cy = box.reduce((s, p) => s + p[1], 0) / 4;
+              ctx.beginPath();
+              box.forEach((p, k) => {
+                const x = cx + (p[0] - cx) * grow, y = cy + (p[1] - cy) * grow;
+                if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+              });
+              ctx.closePath();
+              if (t >= at("color") + i * stagger) {
+                ctx.save();
+                ctx.globalAlpha *= 0.22;
+                ctx.fillStyle = INK[c.color];
+                ctx.fill();
+                ctx.restore();
+              }
+              ctx.stroke();
+            }
+          });
+        }
         ctx.globalAlpha = 1;
-        if (t < T.read) showCaption(3, "Find each card's four corners");
-        else if (t < T.fade) showCaption(4, "Flatten each card and read it");
-        else showCaption(0, "");
-        while (popped < n && t >= T.read + popped * popGap) popCard(cards[popped++]);
-        if (t >= T.fade) for (const d of $("overlay").children) d.style.opacity = "0";
+
+        // one badge (or, at the end, one card drawing) per card, popping in turn
+        if (["number", "color", "shading", "shape", "read"].includes(step.key)) {
+          while (shown < n && local >= shown * stagger) {
+            if (step.key === "read") popCard(cards[shown]); else placeBadge(cards[shown], step.key);
+            shown++;
+          }
+        }
+        if (step.key === "fade") for (const d of $("overlay").children) d.style.opacity = "0";
       }
-      if (t < T.end) anim.raf = requestAnimationFrame(frame);
+      if (t < end) anim.raf = requestAnimationFrame(frame);
       else stopAnimation();
     }
     anim = { raf: requestAnimationFrame(frame) };

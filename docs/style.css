@@ -370,3 +370,17 @@ blockquote {
 }
 .replay:hover { border-color: rgba(255, 255, 255, 0.7); }
 .replay svg { width: 13px; height: 13px; fill: currentColor; }
+
+.badge {
+  position: absolute; translate: -50% calc(-100% - 3px);
+  display: flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 26px; padding: 0 5px;
+  border-radius: 999px; background: #fff; color: #1f2328;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transform-origin: 50% 100%;
+  animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both;
+}
+.badge b { font-size: 15px; line-height: 1; }
+.badge svg { width: 16px; height: 16px; display: block; }
+.badge svg.tall { width: 10px; height: 18px; }
+.swatch-dot { width: 15px; height: 15px; border-radius: 50%; display: block; }

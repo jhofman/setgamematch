@@ -873,6 +873,8 @@
       shading: classifyShading(fill, stripe),
       shape: classifyShape(solidity, extent),
       features: { hue, fill, solidity, extent, stripe },
+      // where each symbol sits on the flattened 300 x 200 card (for the app's animation)
+      symbols: symbols.map((sy) => ({ x: sy.x, y: sy.y, w: sy.w, h: sy.h })),
     };
   }
 
@@ -947,5 +949,13 @@
     return sets;
   }
 
-  return { NUMBERS, COLORS, SHADINGS, SHAPES, WORK_MAX, detectCards, findSets, cardName, cardCode, shrink };
+  /** Map a point (u, v) on the flattened CARD_W x CARD_H card back into the photo, given the card's quad. */
+  function cardToPhoto(quad, u, v) {
+    const M = rectToQuad(CARD_W, CARD_H, quad);
+    if (!M) return [u, v];
+    const den = M[6] * u + M[7] * v + 1;
+    return [(M[0] * u + M[1] * v + M[2]) / den, (M[3] * u + M[4] * v + M[5]) / den];
+  }
+
+  return { NUMBERS, COLORS, SHADINGS, SHAPES, WORK_MAX, detectCards, findSets, cardName, cardCode, shrink, cardToPhoto };
 });
